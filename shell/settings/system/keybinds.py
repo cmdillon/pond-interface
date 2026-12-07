@@ -171,9 +171,7 @@ def _hypr_load():
             section, label = HYPR_KNOWN_BINDS[(mods, key)]
         elif mods == ('Mod', 'Alt') and key.isdigit():
             section, label = 'Zones', f'Snap Window to Zone {key}'
-        elif mods == ('Mod',) and key.isdigit():
-            continue
-        elif mods == ('Mod', 'Ctrl') and key.isdigit():
+        elif mods in (('Mod',), ('Mod', 'Ctrl'), ('Mod', 'Shift')) and key.isdigit():
             continue
         else:
             desc = str(b.get('description') or '').strip()

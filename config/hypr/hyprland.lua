@@ -259,10 +259,11 @@ hl.bind("ALT + SHIFT + Tab",  hl.dsp.exec_cmd(shellCmd .. " ipc call overview sw
 hl.bind(mainMod .. " + mouse:272", hl.dsp.window.drag(),   { mouse = true })
 hl.bind(mainMod .. " + mouse:273", hl.dsp.window.resize(), { mouse = true })
 
--- Workspaces 1-9
+-- Workspaces 1-9 (Ctrl moves & follows, Shift moves silently)
 for i = 1, 9 do
     hl.bind(mainMod .. " + " .. i,          hl.dsp.focus({ workspace = i }))
     hl.bind(mainMod .. " + CTRL + " .. i,   hl.dsp.window.move({ workspace = i }))
+    hl.bind(mainMod .. " + SHIFT + " .. i,  hl.dsp.window.move({ workspace = i, silent = true }))
 end
 hl.bind(mainMod .. " + Tab",        hl.dsp.focus({ workspace = "previous" }))
 hl.bind(mainMod .. " + mouse_down", hl.dsp.focus({ workspace = "e+1" }))
