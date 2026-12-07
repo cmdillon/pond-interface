@@ -101,12 +101,6 @@ Scope {
       WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
       exclusionMode: ExclusionMode.Ignore
       exclusiveZone: 0
-      anchors {
-        bottom: true
-      }
-      margins {
-        bottom: 34
-      }
       visible: Capture.State.barVisible && root.isTargetScreen(modelData)
       color: "transparent"
       implicitWidth: dock.implicitWidth
