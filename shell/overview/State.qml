@@ -225,7 +225,7 @@ Singleton {
     const sel = JSON.stringify("address:" + win.address);
     Shell.NiriMsg.evalHypr(
       "hl.dispatch(hl.dsp.window.move({ workspace = " + Number(targetWsId)
-      + ", silent = true, window = " + sel + " }))",
+      + ", follow = false, window = " + sel + " }))",
       () => Shell.NiriMsg.refresh()
     );
   }

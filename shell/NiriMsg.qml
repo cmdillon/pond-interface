@@ -137,7 +137,7 @@ Singleton {
     }
     const sel = _luaString("address:" + addr);
     return evalHypr(
-      "hl.dispatch(hl.dsp.window.move({ workspace = " + wsId + ", silent = true, window = " + sel + " }))",
+      "hl.dispatch(hl.dsp.window.move({ workspace = " + wsId + ", follow = false, window = " + sel + " }))",
       success => {
         if (success)
           refresh();
@@ -184,7 +184,7 @@ Singleton {
         const sel = _luaString("address:" + addr);
         return evalHypr(
           "hl.dispatch(hl.dsp.window.move({ workspace = " + Number(origin.workspaceId)
-          + ", silent = true, window = " + sel + " }))",
+          + ", follow = false, window = " + sel + " }))",
           finish
         );
       }
