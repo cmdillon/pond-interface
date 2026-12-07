@@ -125,12 +125,9 @@ HYPR_KNOWN_BINDS = {
     (('Mod',), 'comma'): ('Shell', 'Toggle Pond Settings'),
     (('Mod',), 'L'): ('Shell', 'Lock Screen'),
     (('Mod',), 'K'): ('Shell', 'Switch Keyboard Language'),
-    (('Mod',), 'S'): ('Screenshots', 'Capture Region Screenshot'),
-    (('Mod', 'Shift'), 'S'): ('Screenshots', 'Capture Region Screenshot'),
-    (('Mod', 'Alt'), 'S'): ('Screenshots', 'Capture Active Monitor'),
     (('Mod',), 'O'): ('Overview', 'Toggle Workspace Overview'),
     (('Alt',), 'Tab'): ('Overview', 'Switch Window (Next)'),
-    (('Alt', 'Shift'), 'Tab'): ('Overview', 'Switch Window (Previous)'),
+    (('Shift', 'Alt'), 'Tab'): ('Overview', 'Switch Window (Previous)'),
     (('Mod',), 'Z'): ('Zones', 'Open Zone Picker / Visual Editor'),
     (('Mod', 'Shift'), 'Z'): ('Zones', 'Cycle Zone Layout'),
     (('Mod', 'Alt'), 'F'): ('Zones', 'Snap Window Full Work Area'),
@@ -142,10 +139,19 @@ HYPR_KNOWN_BINDS = {
     (('Mod',), 'T'): ('Windows', 'Toggle Floating'),
     (('Mod',), 'F'): ('Windows', 'Toggle Fullscreen'),
     (('Mod',), 'C'): ('Windows', 'Center Window'),
+    (('Mod',), 'Left'): ('Windows', 'Focus Window Left'),
+    (('Mod',), 'Right'): ('Windows', 'Focus Window Right'),
+    (('Mod',), 'Up'): ('Windows', 'Focus Window Up'),
+    (('Mod',), 'Down'): ('Windows', 'Focus Window Down'),
     (('Mod',), 'Tab'): ('Workspaces', 'Previous Workspace'),
+    (('Mod',), 'S'): ('Screenshots', 'Capture Region Screenshot'),
+    (('Mod', 'Shift'), 'S'): ('Screenshots', 'Capture Region Screenshot (Alt)'),
+    (('Mod', 'Alt'), 'S'): ('Screenshots', 'Capture Active Monitor'),
     (('Ctrl', 'Alt'), 'Delete'): ('Session', 'Exit Hyprland'),
     (('Mod', 'Shift'), 'P'): ('Session', 'Power Off Monitors'),
 }
+
+HYPR_SECTION_ORDER = ['Applications', 'Shell', 'Overview', 'Zones', 'Windows', 'Workspaces', 'Screenshots', 'Session', 'Hyprland']
 
 
 def _hypr_load():
@@ -172,11 +178,13 @@ def _hypr_load():
         else:
             desc = str(b.get('description') or '').strip()
             disp = str(b.get('dispatcher') or '').strip()
-            if not desc and disp == 'lua':
+            if not desc or desc.startswith('HL.Dispatcher('):
                 continue
             section = 'Hyprland'
             label = desc or disp or key
-        binds.append({'id': idx, 'section': section, 'label': label, 'keys': list(mods) + [key]})
+        display_mods = [m for m in ('Mod', 'Ctrl', 'Alt', 'Shift') if m in mods]
+        binds.append({'id': idx, 'section': section, 'label': label, 'keys': display_mods + [key]})
+    binds.sort(key=lambda item: (HYPR_SECTION_ORDER.index(item['section']) if item['section'] in HYPR_SECTION_ORDER else 99, item['id']))
     return {'binds': binds, 'names': key_names()}
 
 
