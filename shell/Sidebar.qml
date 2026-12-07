@@ -15,13 +15,57 @@ import Pond.Screenshot as Screenshot
 PanelWindow {
   id: root
   required property bool expanded
+  property bool pinned: false
+  property bool edgeReveal: true
   property string popup: ""
   property real collapseProgress: expanded ? 0 : 1
+  property bool hoverRevealed: false
+  property bool osdPeeking: false
+  readonly property bool revealed: pinned
+      || (edgeReveal && hoverRevealed)
+      || osdPeeking
+      || panelOpen
+      || popup !== ""
+      || Notifications.State.panelOpen
+      || workspacesCard.dragSession.active
+      || keyboardFeedback.visible
+      || (Screenshot.State.imageSource !== "" && Screenshot.State.outputName === root.screen.name)
+  property real revealProgress: revealed ? 1 : 0
   signal toggleRequested
   readonly property real cardWidth: Theme.lerp(Theme.sidebarCardExpandedWidth,
       Theme.sidebarCardCollapsedWidth, Theme.collapseWidth(collapseProgress))
+  readonly property real slideX: Theme.lerp(
+      -(Theme.sidebarOuterMargin + Math.max(cardWidth, controls.width) + 20),
+      Theme.sidebarOuterMargin,
+      revealProgress)
   readonly property real notificationCardCenterY: mainStack.y + notificationCard.y + 24
   readonly property bool fullscreenCovered: controls.fullscreenCovered
+
+  onPinnedChanged: {
+    if (!pinned) {
+      dismissPanels();
+      popup = "";
+      hoverRevealed = false;
+      hideDelay.stop();
+    }
+  }
+
+  Timer {
+    id: hideDelay
+    interval: 260
+    onTriggered: root.hoverRevealed = false
+  }
+
+  Timer {
+    id: osdPeekTimer
+    interval: 1800
+    onTriggered: root.osdPeeking = false
+  }
+
+  Behavior on revealProgress {
+    NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
+  }
+  onRevealProgressChanged: cardBlur.changed()
 
   readonly property real panelX: Theme.sidebarOuterMargin + cardWidth + Theme.sidebarCardGap
   readonly property bool panelOpen: wifiPanel.opened || audioPanel.opened || bluetoothPanel.opened
@@ -90,13 +134,30 @@ PanelWindow {
   Connections {
     target: Audio.State
     function onKeyboardOutputVolumeChanged(value) {
-      if (NiriMsg.focusedOutputName === "" || root.screen.name === Displays.sidebarFor(NiriMsg.focusedOutputName))
+      if (NiriMsg.focusedOutputName === "" || root.screen.name === Displays.sidebarFor(NiriMsg.focusedOutputName)) {
+        root.osdPeeking = true;
+        osdPeekTimer.restart();
         controls.showKeyboardVolume();
+      }
+    }
+  }
+
+  HoverHandler {
+    id: edgeHover
+    enabled: root.edgeReveal || root.revealed
+    onHoveredChanged: {
+      if (hovered) {
+        hideDelay.stop();
+        if (root.edgeReveal)
+          root.hoverRevealed = true;
+      } else if (root.hoverRevealed) {
+        hideDelay.restart();
+      }
     }
   }
 
   color: "transparent"
-  BackgroundEffect.blurRegion: Theme.translucent ? cardBlur : null
+  BackgroundEffect.blurRegion: Theme.translucent && revealProgress > 0.05 ? cardBlur : null
   onHeightChanged: cardBlur.changed()
   Region {
     id: cardBlur
@@ -110,13 +171,15 @@ PanelWindow {
       audioPanel.visible ? panelX + audioPanel.width + 67 : 0,
       bluetoothPanel.visible ? panelX + bluetoothPanel.width + 67 : 0))
   mask: Region {
-    width: root.panelOpen ? root.implicitWidth : Math.ceil(Theme.sidebarOuterMargin + Math.max(root.cardWidth,
-        workspacesCard.width, mediaCard.width, controls.width) + 8)
-    height: root.height
-    // Let the background receive clicks between the card stacks.
+    width: root.revealed || root.revealProgress > 0.05
+        ? (root.panelOpen ? root.implicitWidth : Math.ceil(Theme.sidebarOuterMargin + Math.max(root.cardWidth,
+            workspacesCard.width, mediaCard.width, controls.width) + 8))
+        : (root.edgeReveal ? 4 : 0)
+    height: root.revealed || root.revealProgress > 0.05 || root.edgeReveal ? root.height : 0
+    // Let the background receive clicks between the card stacks when pinned (keep solid during hover peek).
     Region {
       y: Math.ceil(mainStack.y + mainStack.height)
-      width: root.width
+      width: root.pinned && root.revealProgress > 0.95 ? root.width : 0
       height: Math.max(0, Math.floor(bottomStack.y) - y)
       intersection: Intersection.Subtract
     }
@@ -134,15 +197,16 @@ PanelWindow {
   WlrLayershell.namespace: "pond-sidebar"
   WlrLayershell.keyboardFocus: workspacesCard.dragSession.active
       ? WlrKeyboardFocus.Exclusive : panelOpen ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
-  WlrLayershell.exclusionMode: ExclusionMode.Normal
-  exclusiveZone: Theme.sidebarOuterMargin + (expanded
-      ? Theme.sidebarCardExpandedWidth : Theme.sidebarCardCollapsedWidth)
+  WlrLayershell.exclusionMode: ExclusionMode.Ignore
+  exclusiveZone: 0
   Behavior on collapseProgress { Motion {} }
 
   Column {
     id: mainStack
-    x: Theme.sidebarOuterMargin
+    x: root.slideX
     y: Theme.sidebarOuterMargin
+    opacity: root.revealProgress
+    visible: root.revealProgress > 0.01
     spacing: Theme.sidebarCardGap
 
     Calendar.Clock {
@@ -234,7 +298,9 @@ PanelWindow {
   Column {
     id: bottomStack
     onYChanged: cardBlur.changed()
-    x: Theme.sidebarOuterMargin
+    x: root.slideX
+    opacity: root.revealProgress
+    visible: root.revealProgress > 0.01
     anchors.bottom: parent.bottom
     anchors.bottomMargin: Theme.sidebarOuterMargin
     width: controls.width

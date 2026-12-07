@@ -1,5 +1,6 @@
 //@ pragma Env QSG_RENDER_LOOP = threaded
 import QtQuick
+import QtCore
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
@@ -9,12 +10,38 @@ import "settings" as Settings
 import "settings/appearance" as Appearance
 import "settings/system" as System
 import "notifications" as Notifications
+import "zones" as Zones
+import "overview" as Overview
 import Pond.Wallpaper as Wallpaper
 import Pond.System
 
 ShellRoot {
   id: root
-  property bool expanded: true
+  property bool expanded: false
+  property bool sidebarPinned: false
+  property bool sidebarEdgeReveal: true
+
+  function setEdgeReveal(enabled) {
+    sidebarEdgeReveal = !!enabled;
+    sidebarConfigFile.setText(JSON.stringify({ edgeReveal: sidebarEdgeReveal }, null, 2) + "\n");
+  }
+
+  FileView {
+    id: sidebarConfigFile
+    path: StandardPaths.writableLocation(StandardPaths.ConfigLocation) + "/pond-interface/sidebar.json"
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: {
+      try {
+        const parsed = JSON.parse(text());
+        if (typeof parsed.edgeReveal === "boolean")
+          root.sidebarEdgeReveal = parsed.edgeReveal;
+      } catch (e) {
+        console.warn("pond sidebar: invalid sidebar.json:", e);
+      }
+    }
+  }
 
   Shortcuts {}
 
@@ -45,6 +72,8 @@ ShellRoot {
   }
 
   IdleFade {}
+  Zones.Overlay {}
+  Overview.Overlay {}
 
   Process {
     id: sleepLock
@@ -66,7 +95,12 @@ ShellRoot {
 
   IpcHandler {
     target: "sidebar"
-    function toggle() { root.expanded = !root.expanded; }
+    function toggle() { root.sidebarPinned = !root.sidebarPinned; }
+    function show() { root.sidebarPinned = true; }
+    function hide() { root.sidebarPinned = false; }
+    function toggleExpanded() { root.expanded = !root.expanded; }
+    function toggleEdgeReveal() { root.setEdgeReveal(!root.sidebarEdgeReveal); }
+    function setEdgeReveal(enabled: bool) { root.setEdgeReveal(enabled); }
   }
 
   IpcHandler {
@@ -106,6 +140,8 @@ ShellRoot {
         id: sidebar
         screen: modelData
         expanded: root.expanded
+        pinned: root.sidebarPinned
+        edgeReveal: root.sidebarEdgeReveal
         onToggleRequested: root.expanded = !root.expanded
       }
       Notifications.ToastWindow { id: toast; bar: sidebar }

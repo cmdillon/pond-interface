@@ -18,7 +18,10 @@ Scope {
   Timer {
     interval: root.duration
     running: idle.isIdle
-    onTriggered: Quickshell.execDetached(["niri", "msg", "action", "power-off-monitors"])
+    onTriggered: Quickshell.execDetached(
+        Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")
+            ? ["hyprctl", "dispatch", "hl.dsp.dpms(\"off\")"]
+            : ["niri", "msg", "action", "power-off-monitors"])
   }
 
   Variants {

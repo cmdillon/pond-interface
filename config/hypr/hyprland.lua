@@ -1,0 +1,292 @@
+-- Pond Interface configuration for Hyprland (0.57+ Lua config).
+-- Designed for overlapping floating windows in user-defined zones
+-- with Pond's Quickshell sidebar and Minimap acting as visual Alt+Tab.
+
+local shellCmd = "qs -c pond-hypr"
+local mainMod  = "SUPER"
+
+------------------
+---- MONITORS ----
+------------------
+
+hl.monitor({
+    output   = "eDP-1",
+    mode     = "2560x1600@165",
+    position = "0x0",
+    scale    = 1.25,
+    vrr      = 1,
+})
+
+-- Fallback for any external monitor plugged in.
+hl.monitor({
+    output   = "",
+    mode     = "preferred",
+    position = "auto",
+    scale    = "auto",
+})
+
+-------------------------------
+---- ENVIRONMENT VARIABLES ----
+-------------------------------
+
+hl.env("XCURSOR_THEME", "capitaine-cursors")
+hl.env("XCURSOR_SIZE", "24")
+hl.env("HYPRCURSOR_SIZE", "24")
+hl.env("XDG_CURRENT_DESKTOP", "Hyprland")
+hl.env("XDG_SESSION_TYPE", "wayland")
+hl.env("XDG_SESSION_DESKTOP", "Hyprland")
+
+-------------------
+---- AUTOSTART ----
+-------------------
+
+hl.on("hyprland.start", function()
+    hl.exec_cmd("systemctl --user start hyprpolkitagent.service || /usr/lib/hyprpolkitagent/hyprpolkitagent")
+    hl.exec_cmd(shellCmd)
+end)
+
+-----------------------
+---- LOOK AND FEEL ----
+-----------------------
+
+hl.config({
+    general = {
+        gaps_in          = 10,
+        gaps_out         = 10,
+        border_size      = 2,
+        resize_on_border = true,
+        allow_tearing    = false,
+        layout           = "dwindle",
+        col = {
+            active_border   = "rgba(8a8a8a99)",
+            inactive_border = "rgba(50505055)",
+        },
+    },
+
+    decoration = {
+        rounding         = 12,
+        rounding_power   = 2,
+        active_opacity   = 1.0,
+        inactive_opacity = 1.0,
+
+        shadow = {
+            enabled      = true,
+            range        = 16,
+            render_power = 3,
+            color        = "rgba(00000044)",
+        },
+
+        blur = {
+            enabled  = true,
+            size     = 6,
+            passes   = 2,
+            vibrancy = 0.16,
+            xray     = false,
+        },
+    },
+
+    animations = {
+        enabled = true,
+    },
+
+    misc = {
+        force_default_wallpaper = 0,
+        disable_hyprland_logo   = true,
+        focus_on_activate       = true,
+        animate_manual_resizes  = true,
+    },
+
+    layers = {
+        allow_new_top_layers_over_existing_fullscreen = true,
+    },
+
+    input = {
+        kb_layout          = "us",
+        numlock_by_default = true,
+        follow_mouse       = 1,
+        accel_profile      = "flat",
+        sensitivity        = -0.5,
+
+        touchpad = {
+            tap_to_click   = true,
+            natural_scroll = true,
+        },
+    },
+})
+
+-- Smooth Pond-like animations
+hl.curve("easeOutQuint",   { type = "bezier", points = { {0.23, 1},   {0.32, 1} } })
+hl.curve("almostLinear",   { type = "bezier", points = { {0.5, 0.5},  {0.75, 1} } })
+hl.curve("quick",          { type = "bezier", points = { {0.15, 0},   {0.1, 1}  } })
+hl.curve("easy",           { type = "spring", mass = 1, stiffness = 260, damping = 26 })
+
+hl.animation({ leaf = "global",        enabled = true, speed = 10,   bezier = "default" })
+hl.animation({ leaf = "border",        enabled = true, speed = 5.0,  bezier = "easeOutQuint" })
+hl.animation({ leaf = "windows",       enabled = true, speed = 4.5,  spring = "easy" })
+hl.animation({ leaf = "windowsIn",     enabled = true, speed = 4.0,  spring = "easy", style = "popin 90%" })
+hl.animation({ leaf = "windowsOut",    enabled = true, speed = 1.6,  bezier = "quick", style = "popin 90%" })
+hl.animation({ leaf = "fade",          enabled = true, speed = 3.0,  bezier = "quick" })
+hl.animation({ leaf = "layers",        enabled = true, speed = 3.8,  bezier = "easeOutQuint" })
+hl.animation({ leaf = "layersIn",      enabled = true, speed = 3.8,  bezier = "easeOutQuint", style = "fade" })
+hl.animation({ leaf = "layersOut",     enabled = true, speed = 1.5,  bezier = "quick", style = "fade" })
+hl.animation({ leaf = "workspaces",    enabled = true, speed = 2.0,  bezier = "almostLinear", style = "fade" })
+
+hl.gesture({
+    fingers   = 3,
+    direction = "horizontal",
+    action    = "workspace",
+})
+
+-----------------------------------------
+---- FLOATING-BY-DEFAULT & RULES --------
+-----------------------------------------
+
+-- Every window floats by default so multiple windows can overlap cleanly in the same zone.
+hl.window_rule({
+    name  = "pond-default-float",
+    match = { class = ".*" },
+    float = true,
+})
+
+hl.window_rule({
+    name           = "pond-suppress-maximize",
+    match          = { class = ".*" },
+    suppress_event = "maximize",
+})
+
+hl.window_rule({
+    name = "pond-fix-xwayland-drags",
+    match = {
+        class      = "^$",
+        title      = "^$",
+        xwayland   = true,
+        float      = true,
+        fullscreen = false,
+        pin        = false,
+    },
+    no_focus = true,
+})
+
+hl.window_rule({
+    name     = "pond-steam-toasts",
+    match    = { class = "steam", title = "^notificationtoasts_\\d+_desktop$" },
+    no_focus = true,
+})
+
+-- Pond shell layer rules (blur for sidebar/cards/launcher, instant overlay for zones)
+hl.layer_rule({
+    name         = "pond-shell-blur",
+    match        = { namespace = "^pond-((sidebar|volume|brightness|keyboard)$|calendar-|battery-|notification-|settings-)" },
+    blur         = true,
+    xray         = false,
+    ignore_alpha = 0.2,
+})
+
+hl.layer_rule({
+    name         = "pond-vicinae-blur",
+    match        = { namespace = "^vicinae$" },
+    blur         = true,
+    xray         = false,
+    ignore_alpha = 0.2,
+})
+
+hl.layer_rule({
+    name    = "pond-zones-instant",
+    match   = { namespace = "^pond-zones$" },
+    no_anim = true,
+})
+
+hl.layer_rule({
+    name         = "pond-overview-blur",
+    match        = { namespace = "^pond-overview$" },
+    blur         = true,
+    xray         = false,
+    ignore_alpha = 0.05,
+    no_anim      = true,
+})
+
+hl.layer_rule({
+    name    = "pond-wallpaper-static",
+    match   = { namespace = "^pond-wallpaper$" },
+    no_anim = true,
+})
+
+---------------------
+---- KEYBINDINGS ----
+---------------------
+
+-- Applications & Pond Shell
+hl.bind(mainMod .. " + Return", hl.dsp.exec_cmd("kitty"))
+hl.bind(mainMod .. " + E",      hl.dsp.exec_cmd("nautilus"))
+hl.bind(mainMod .. " + Space",  hl.dsp.exec_cmd("/usr/bin/vicinae toggle"))
+hl.bind(mainMod .. " + V",      hl.dsp.exec_cmd("/usr/bin/vicinae vicinae://launch/clipboard/history?toggle=true"))
+hl.bind(mainMod .. " + B",         hl.dsp.exec_cmd(shellCmd .. " ipc call sidebar toggle"))
+hl.bind(mainMod .. " + SHIFT + B", hl.dsp.exec_cmd(shellCmd .. " ipc call sidebar toggleExpanded"))
+hl.bind(mainMod .. " + ALT + B",   hl.dsp.exec_cmd(shellCmd .. " ipc call sidebar toggleEdgeReveal"))
+hl.bind(mainMod .. " + comma",  hl.dsp.exec_cmd(shellCmd .. " ipc call settings toggle"))
+hl.bind(mainMod .. " + L",      hl.dsp.exec_cmd("/usr/bin/qs -p /usr/share/pond-interface/lockscreen ipc call lockscreen lock || /usr/bin/qs -d -p /usr/share/pond-interface/lockscreen"))
+hl.bind(mainMod .. " + K",      hl.dsp.exec_cmd("hyprctl switchxkblayout all next"))
+
+-- Media & Brightness controls (routed through Pond shell)
+hl.bind("XF86AudioRaiseVolume",  hl.dsp.exec_cmd(shellCmd .. " ipc call volume increase"),     { locked = true, repeating = true })
+hl.bind("XF86AudioLowerVolume",  hl.dsp.exec_cmd(shellCmd .. " ipc call volume decrease"),     { locked = true, repeating = true })
+hl.bind("XF86AudioMute",         hl.dsp.exec_cmd(shellCmd .. " ipc call volume muteOutput"),   { locked = true })
+hl.bind("XF86AudioMicMute",      hl.dsp.exec_cmd(shellCmd .. " ipc call volume muteInput"),    { locked = true })
+hl.bind("XF86AudioNext",         hl.dsp.exec_cmd(shellCmd .. " ipc call media next"),          { locked = true })
+hl.bind("XF86AudioPrev",         hl.dsp.exec_cmd(shellCmd .. " ipc call media previous"),      { locked = true })
+hl.bind("XF86AudioPlay",         hl.dsp.exec_cmd(shellCmd .. " ipc call media playPause"),     { locked = true })
+hl.bind("XF86AudioPause",        hl.dsp.exec_cmd(shellCmd .. " ipc call media playPause"),     { locked = true })
+hl.bind("XF86MonBrightnessUp",   hl.dsp.exec_cmd(shellCmd .. " ipc call brightness increase"), { locked = true, repeating = true })
+hl.bind("XF86MonBrightnessDown", hl.dsp.exec_cmd(shellCmd .. " ipc call brightness decrease"), { locked = true, repeating = true })
+
+-- Window controls
+hl.bind(mainMod .. " + Q", hl.dsp.window.close())
+hl.bind(mainMod .. " + T", hl.dsp.window.float({ action = "toggle" }))
+hl.bind(mainMod .. " + F", hl.dsp.window.fullscreen({ action = "toggle", mode = "fullscreen" }))
+hl.bind(mainMod .. " + C", hl.dsp.window.center())
+
+-- Focus & raise stacked windows
+hl.bind(mainMod .. " + Left",  hl.dsp.focus({ direction = "left" }))
+hl.bind(mainMod .. " + Right", hl.dsp.focus({ direction = "right" }))
+hl.bind(mainMod .. " + Up",    hl.dsp.focus({ direction = "up" }))
+hl.bind(mainMod .. " + Down",  hl.dsp.focus({ direction = "down" }))
+-- Visual Overview (Super + O) & Visual MRU Alt+Tab Switcher
+hl.bind(mainMod .. " + O",    hl.dsp.exec_cmd(shellCmd .. " ipc call overview toggle"))
+hl.bind("ALT + Tab",          hl.dsp.exec_cmd(shellCmd .. " ipc call overview switchNext"))
+hl.bind("ALT + SHIFT + Tab",  hl.dsp.exec_cmd(shellCmd .. " ipc call overview switchPrev"))
+
+-- Move/resize floating windows with Super + LMB / RMB
+hl.bind(mainMod .. " + mouse:272", hl.dsp.window.drag(),   { mouse = true })
+hl.bind(mainMod .. " + mouse:273", hl.dsp.window.resize(), { mouse = true })
+
+-- Workspaces 1-9
+for i = 1, 9 do
+    hl.bind(mainMod .. " + " .. i,          hl.dsp.focus({ workspace = i }))
+    hl.bind(mainMod .. " + CTRL + " .. i,   hl.dsp.window.move({ workspace = i }))
+end
+hl.bind(mainMod .. " + Tab",        hl.dsp.focus({ workspace = "previous" }))
+hl.bind(mainMod .. " + mouse_down", hl.dsp.focus({ workspace = "e+1" }))
+hl.bind(mainMod .. " + mouse_up",   hl.dsp.focus({ workspace = "e-1" }))
+
+-- Pond Zone Snapper (Tiling Shell-style overlapping zones)
+hl.bind(mainMod .. " + Z",         hl.dsp.exec_cmd(shellCmd .. " ipc call zones toggle"))
+hl.bind(mainMod .. " + SHIFT + Z", hl.dsp.exec_cmd(shellCmd .. " ipc call zones cycleLayout"))
+hl.bind(mainMod .. " + ALT + F",   hl.dsp.exec_cmd(shellCmd .. " ipc call zones snapFull"))
+hl.bind(mainMod .. " + ALT + Left",  hl.dsp.exec_cmd(shellCmd .. " ipc call zones snapHalf left"))
+hl.bind(mainMod .. " + ALT + Right", hl.dsp.exec_cmd(shellCmd .. " ipc call zones snapHalf right"))
+hl.bind(mainMod .. " + ALT + Up",    hl.dsp.exec_cmd(shellCmd .. " ipc call zones snapHalf top"))
+hl.bind(mainMod .. " + ALT + Down",  hl.dsp.exec_cmd(shellCmd .. " ipc call zones snapHalf bottom"))
+for i = 1, 9 do
+    hl.bind(mainMod .. " + ALT + " .. i, hl.dsp.exec_cmd(shellCmd .. " ipc call zones snap " .. i))
+end
+
+-- Screenshots (saves to ~/Pictures/Screenshots, copies to clipboard, shows Pond preview)
+local configHome = os.getenv("XDG_CONFIG_HOME") or ((os.getenv("HOME") or "") .. "/.config")
+local screenshotCmd = configHome .. "/hypr/screenshot.sh"
+hl.bind(mainMod .. " + S",         hl.dsp.exec_cmd(screenshotCmd .. " region"))
+hl.bind(mainMod .. " + SHIFT + S", hl.dsp.exec_cmd(screenshotCmd .. " region"))
+hl.bind(mainMod .. " + ALT + S",   hl.dsp.exec_cmd(screenshotCmd .. " screen"))
+
+-- Session / Power
+hl.bind("CTRL + ALT + Delete", hl.dsp.exit())
+hl.bind(mainMod .. " + SHIFT + P", hl.dsp.dpms("off"))
