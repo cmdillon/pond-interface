@@ -14,6 +14,7 @@ Singleton {
   property int selectedIndex: 0
 
   property bool recording: false
+  property bool pillAutoHide: true
   property string outputFile: ""
   property int elapsedSeconds: 0
 
@@ -93,11 +94,12 @@ Singleton {
     Quickshell.execDetached(["sh", "-c", cmd]);
   }
 
-  function setRecording(active, path) {
+  function setRecording(active, path, autoHide) {
     const next = !!active;
     if (next && !recording)
       elapsedSeconds = 0;
     recording = next;
+    pillAutoHide = (autoHide === undefined) ? true : !!autoHide;
     outputFile = next ? String(path || "") : "";
     if (!next)
       elapsedSeconds = 0;
@@ -147,8 +149,8 @@ Singleton {
     function toggle(): void { root.toggleBar(); }
     function open(): void { root.openBar(); }
     function close(): void { root.closeBar(); }
-    function setRecording(active: bool, path: string): void {
-      root.setRecording(active, path);
+    function setRecording(active: bool, path: string, autoHide: bool): void {
+      root.setRecording(active, path, autoHide);
     }
     function stop(): void {
       root.stop();

@@ -191,7 +191,7 @@ hl.layer_rule({
 
 hl.layer_rule({
     name    = "pond-capture-dismiss-instant",
-    match   = { namespace = "^pond-capture-dismiss$" },
+    match   = { namespace = "^pond-(capture-dismiss|recording-edge)$" },
     no_anim = true,
 })
 
