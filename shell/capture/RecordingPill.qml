@@ -43,7 +43,6 @@ Variants {
           ? Qt.rgba(0.95, 0.34, 0.40, 0.72)
           : Shell.Theme.colors.panelBorder
       antialiasing: true
-      clip: true
 
       Behavior on border.color {
         ColorAnimation { duration: 120 }
@@ -53,10 +52,12 @@ Variants {
         fill: Shell.Theme.colors.panelGradient
       }
 
-      // Subtle hover tint
+      // Subtle hover tint (matches pill radius so outer corners stay alpha=0 for Hyprland blur)
       Rectangle {
         anchors.fill: parent
-        color: hoverArea.containsMouse ? Qt.rgba(0.95, 0.34, 0.40, 0.12) : "transparent"
+        radius: pill.radius
+        antialiasing: true
+        color: hoverArea.containsMouse ? Qt.rgba(0.95, 0.34, 0.40, 0.14) : "transparent"
         Behavior on color {
           ColorAnimation { duration: 120 }
         }
