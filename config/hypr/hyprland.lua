@@ -179,7 +179,7 @@ hl.layer_rule({
     match        = { namespace = "^pond-((sidebar|volume|brightness|keyboard)$|calendar-|battery-|notification-|settings-)" },
     blur         = true,
     xray         = false,
-    ignore_alpha = 0.2,
+    ignore_alpha = 0.05,
 })
 
 hl.layer_rule({
