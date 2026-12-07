@@ -144,7 +144,7 @@ HYPR_KNOWN_BINDS = {
     (('Mod',), 'Up'): ('Windows', 'Focus Window Up'),
     (('Mod',), 'Down'): ('Windows', 'Focus Window Down'),
     (('Mod',), 'Tab'): ('Workspaces', 'Previous Workspace'),
-    (('Mod',), 'S'): ('Capture', 'Screenshot & Annotate Region (Satty)'),
+    (('Mod',), 'S'): ('Capture', 'Open Pond Capture Bar'),
     (('Mod', 'Shift'), 'S'): ('Capture', 'Quick Region Screenshot'),
     (('Mod', 'Alt'), 'S'): ('Capture', 'Screenshot & Annotate Active Monitor'),
     (('Mod', 'Shift'), 'R'): ('Capture', 'Record Screen Region (Toggle)'),

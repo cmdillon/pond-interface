@@ -75,6 +75,7 @@ ShellRoot {
   IdleFade {}
   Zones.Overlay {}
   Overview.Overlay {}
+  Capture.CaptureBar {}
   Capture.RecordingPill {}
 
   Process {

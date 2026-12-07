@@ -1,0 +1,22 @@
+# Pond-styled Satty defaults (linked to ~/.config/satty/config.toml)
+[general]
+initial-tool = "arrow"
+copy-command = "wl-copy --type image/png"
+early-exit = true
+save-after-copy = true
+disable-notifications = true
+brush-smooth-history-size = 5
+
+[font]
+family = "Onest"
+
+[color-palette]
+palette = [
+  "#FF6B72", # Coral highlight
+  "#FFEFB7", # Hazel champagne
+  "#CBA6F7", # Pond lavender
+  "#99DAEE", # North cyan
+  "#A6E3A1", # Soft sage
+  "#FFF7E9", # Warm cream
+  "#1D1D1D", # Deep charcoal
+]

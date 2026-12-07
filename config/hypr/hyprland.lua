@@ -183,10 +183,16 @@ hl.window_rule({
 -- Pond shell layer rules (blur for sidebar/cards/launcher, instant overlay for zones)
 hl.layer_rule({
     name         = "pond-shell-blur",
-    match        = { namespace = "^pond-((sidebar|volume|brightness|keyboard|recording-pill)$|calendar-|battery-|notification-|settings-)" },
+    match        = { namespace = "^pond-((sidebar|volume|brightness|keyboard|recording-pill|capture-pill)$|calendar-|battery-|notification-|settings-)" },
     blur         = true,
     xray         = false,
     ignore_alpha = 0.05,
+})
+
+hl.layer_rule({
+    name    = "pond-capture-dismiss-instant",
+    match   = { namespace = "^pond-capture-dismiss$" },
+    no_anim = true,
 })
 
 hl.layer_rule({
@@ -288,11 +294,11 @@ for i = 1, 9 do
     hl.bind(mainMod .. " + ALT + " .. i, hl.dsp.exec_cmd(shellCmd .. " ipc call zones snap " .. i))
 end
 
--- Capture: Omarchy-style screenshots (Satty), screen recording (GSR), and color picker
+-- Capture: Pond Capture Bar (Super+S) + direct screenshot, recording, and color picker binds
 local configHome      = os.getenv("XDG_CONFIG_HOME") or ((os.getenv("HOME") or "") .. "/.config")
 local screenshotCmd   = configHome .. "/hypr/screenshot.sh"
 local screenrecordCmd = configHome .. "/hypr/screenrecord.sh"
-hl.bind(mainMod .. " + S",         hl.dsp.exec_cmd(screenshotCmd .. " annotate-region"))
+hl.bind(mainMod .. " + S",         hl.dsp.exec_cmd(shellCmd .. " ipc call capture toggle"))
 hl.bind(mainMod .. " + SHIFT + S", hl.dsp.exec_cmd(screenshotCmd .. " region"))
 hl.bind(mainMod .. " + ALT + S",   hl.dsp.exec_cmd(screenshotCmd .. " annotate-screen"))
 hl.bind(mainMod .. " + SHIFT + R", hl.dsp.exec_cmd(screenrecordCmd .. " toggle-region"))

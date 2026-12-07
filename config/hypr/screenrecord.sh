@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+script_dir="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+# shellcheck source=pond-theme.sh
+source "$script_dir/pond-theme.sh"
+pond_load_palette
+
 mode="${1:-toggle-region}"
 runtime_dir="${XDG_RUNTIME_DIR:-/tmp}"
 pid_file="$runtime_dir/pond-screenrecord.pid"
@@ -73,7 +78,7 @@ start_recording() {
 
   case "$target_mode" in
     region)
-      target="$(slurp -f '%wx%h+%x+%y' -b '#00000066' -c '#ff5f6ddd' -s '#ff5f6d22' -w 2)" || exit 0
+      target="$(slurp -f '%wx%h+%x+%y' -b "$POND_SLURP_BG" -c "$POND_SLURP_REC_BORDER" -s "$POND_SLURP_REC_SEL" -w 2)" || exit 0
       [ -n "$target" ] || exit 0
       ;;
     screen)

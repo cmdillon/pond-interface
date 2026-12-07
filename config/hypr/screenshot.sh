@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+script_dir="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+# shellcheck source=pond-theme.sh
+source "$script_dir/pond-theme.sh"
+pond_load_palette
+
 mode="${1:-annotate-region}"
 out_dir="${XDG_PICTURES_DIR:-$HOME/Pictures}/Screenshots"
 
@@ -11,7 +16,7 @@ active_monitor() {
 }
 
 select_region() {
-  slurp -b '#00000066' -c '#cba6f7dd' -s '#cba6f722' -w 2
+  slurp -b "$POND_SLURP_BG" -c "$POND_SLURP_BORDER" -s "$POND_SLURP_SEL" -w 2
 }
 
 capture_monitor() {
@@ -28,6 +33,7 @@ capture_monitor() {
 annotate_and_finish() {
   local src="$1"
   local dest="$2"
+  pond_sync_satty_css
   satty \
     --filename "$src" \
     --output-filename "$dest" \
@@ -36,11 +42,11 @@ annotate_and_finish() {
     --actions-on-escape exit \
     --early-exit all \
     --save-after-copy \
-    --initial-tool brush \
+    --font-family "Onest" \
     --corner-radius 12 \
     --resize smart \
     --disable-notifications \
-    --title "Screenshot — Satty" \
+    --title "Screenshot" \
     >/dev/null 2>&1 || true
 
   if [ -s "$dest" ]; then
