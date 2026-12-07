@@ -419,7 +419,7 @@ def _hypr_apply(action, name='', value='', expected_identity=''):
         )
     lua = '\n'.join(lines) + '\n'
     atomic_write(HYPR_DISPLAYS_LUA, lua)
-    run('hyprctl', 'eval', lua)
+    run('hyprctl', 'eval', f'dofile({json.dumps(str(HYPR_DISPLAYS_LUA))})')
     time.sleep(0.15)
     return status()
 

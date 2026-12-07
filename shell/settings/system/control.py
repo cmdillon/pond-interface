@@ -66,22 +66,43 @@ def _hypr_input_state():
     return defaults
 
 
+def _hypr_touchpad_names():
+    try:
+        devices = json.loads(run('hyprctl', '-j', 'devices'))
+        return [m['name'] for m in (devices.get('mice') or []) if 'touchpad' in str(m.get('name', '')).lower()]
+    except Exception:
+        return []
+
+
 def _write_hypr_input(state):
     atomic_write(HYPR_INPUT_JSON, json.dumps(state, indent=2) + '\n')
     m = state['pointers']['mouse']
     tp = state['pointers']['touchpad']
-    sens = round(float(m['speed']) * 2 - 1, 2)
-    accel = 'adaptive' if m['acceleration'] else 'flat'
+    m_sens = round(float(m['speed']) * 2 - 1, 2)
+    m_accel = 'adaptive' if m['acceleration'] else 'flat'
     m_scroll = round(max(float(m['scroll']), 0.1), 2)
+    tp_sens = round(float(tp['speed']) * 2 - 1, 2)
+    tp_accel = 'adaptive' if tp['acceleration'] else 'flat'
     tp_scroll = round(max(float(tp['scroll']), 0.1), 2)
+    device_blocks = []
+    for tp_name in _hypr_touchpad_names():
+        device_blocks.append(
+            'hl.device({\n'
+            f'    name = {json.dumps(tp_name)},\n'
+            f'    sensitivity = {tp_sens},\n'
+            f'    accel_profile = {json.dumps(tp_accel)},\n'
+            f'    scroll_factor = {tp_scroll},\n'
+            f'    natural_scroll = {"true" if tp["natural"] else "false"},\n'
+            '})\n'
+        )
     lua = (
         '-- Managed by Pond System Settings\n'
         'hl.config({\n'
         '    input = {\n'
         f'        kb_layout = {json.dumps(state["kb_layout"])},\n'
         f'        kb_variant = {json.dumps(state["kb_variant"])},\n'
-        f'        sensitivity = {sens},\n'
-        f'        accel_profile = {json.dumps(accel)},\n'
+        f'        sensitivity = {m_sens},\n'
+        f'        accel_profile = {json.dumps(m_accel)},\n'
         f'        scroll_factor = {m_scroll},\n'
         f'        natural_scroll = {"true" if m["natural"] else "false"},\n'
         '        touchpad = {\n'
@@ -90,9 +111,10 @@ def _write_hypr_input(state):
         '        },\n'
         '    },\n'
         '})\n'
+        + ''.join(device_blocks)
     )
     atomic_write(HYPR_INPUT_LUA, lua)
-    run('hyprctl', 'eval', lua)
+    run('hyprctl', 'eval', f'dofile({json.dumps(str(HYPR_INPUT_LUA))})')
 
 
 def keyboard():
