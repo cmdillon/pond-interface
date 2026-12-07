@@ -12,6 +12,7 @@ import "settings/system" as System
 import "notifications" as Notifications
 import "zones" as Zones
 import "overview" as Overview
+import "capture" as Capture
 import Pond.Wallpaper as Wallpaper
 import Pond.System
 
@@ -74,6 +75,7 @@ ShellRoot {
   IdleFade {}
   Zones.Overlay {}
   Overview.Overlay {}
+  Capture.RecordingPill {}
 
   Process {
     id: sleepLock

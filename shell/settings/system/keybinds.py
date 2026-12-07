@@ -144,14 +144,17 @@ HYPR_KNOWN_BINDS = {
     (('Mod',), 'Up'): ('Windows', 'Focus Window Up'),
     (('Mod',), 'Down'): ('Windows', 'Focus Window Down'),
     (('Mod',), 'Tab'): ('Workspaces', 'Previous Workspace'),
-    (('Mod',), 'S'): ('Screenshots', 'Capture Region Screenshot'),
-    (('Mod', 'Shift'), 'S'): ('Screenshots', 'Capture Region Screenshot (Alt)'),
-    (('Mod', 'Alt'), 'S'): ('Screenshots', 'Capture Active Monitor'),
+    (('Mod',), 'S'): ('Capture', 'Screenshot & Annotate Region (Satty)'),
+    (('Mod', 'Shift'), 'S'): ('Capture', 'Quick Region Screenshot'),
+    (('Mod', 'Alt'), 'S'): ('Capture', 'Screenshot & Annotate Active Monitor'),
+    (('Mod', 'Shift'), 'R'): ('Capture', 'Record Screen Region (Toggle)'),
+    (('Mod', 'Alt'), 'R'): ('Capture', 'Record Active Monitor (Toggle)'),
+    (('Mod', 'Shift'), 'C'): ('Capture', 'Pick Color to Clipboard'),
     (('Ctrl', 'Alt'), 'Delete'): ('Session', 'Exit Hyprland'),
     (('Mod', 'Shift'), 'P'): ('Session', 'Power Off Monitors'),
 }
 
-HYPR_SECTION_ORDER = ['Applications', 'Shell', 'Overview', 'Zones', 'Windows', 'Workspaces', 'Screenshots', 'Session', 'Hyprland']
+HYPR_SECTION_ORDER = ['Applications', 'Shell', 'Overview', 'Zones', 'Windows', 'Workspaces', 'Capture', 'Session', 'Hyprland']
 
 
 def _hypr_load():

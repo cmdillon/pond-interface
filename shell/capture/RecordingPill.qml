@@ -1,0 +1,176 @@
+import QtQuick
+import Quickshell
+import Quickshell.Wayland
+import ".." as Shell
+import "." as Capture
+
+// Floating Pond-themed recording indicator pill (click or press Super+Shift+R to stop).
+Variants {
+  model: Quickshell.screens
+
+  delegate: PanelWindow {
+    id: win
+    required property var modelData
+
+    screen: modelData
+    WlrLayershell.layer: WlrLayer.Overlay
+    WlrLayershell.namespace: "pond-recording-pill"
+    WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+    exclusionMode: ExclusionMode.Ignore
+    exclusiveZone: 0
+    anchors {
+      top: true
+      right: true
+    }
+    margins {
+      top: 14
+      right: 16
+    }
+
+    visible: Capture.State.recording
+    color: "transparent"
+    implicitWidth: pill.implicitWidth
+    implicitHeight: pill.implicitHeight
+
+    Rectangle {
+      id: pill
+      implicitWidth: contentRow.implicitWidth + 24
+      implicitHeight: 34
+      radius: height / 2
+      color: Shell.Theme.colors.panelGradient ? "transparent" : Shell.Theme.colors.menuSurface
+      border.width: 1
+      border.color: hoverArea.containsMouse
+          ? Qt.rgba(0.95, 0.34, 0.40, 0.72)
+          : Shell.Theme.colors.panelBorder
+      antialiasing: true
+      clip: true
+
+      Behavior on border.color {
+        ColorAnimation { duration: 120 }
+      }
+
+      Shell.GradientFill {
+        fill: Shell.Theme.colors.panelGradient
+      }
+
+      // Subtle hover tint
+      Rectangle {
+        anchors.fill: parent
+        color: hoverArea.containsMouse ? Qt.rgba(0.95, 0.34, 0.40, 0.12) : "transparent"
+        Behavior on color {
+          ColorAnimation { duration: 120 }
+        }
+      }
+
+      // Subtle inner sheen matching Pond glass panels
+      Rectangle {
+        anchors.fill: parent
+        anchors.margins: 1
+        radius: Math.max(0, pill.radius - 1)
+        color: "transparent"
+        border.width: 1
+        border.color: Qt.rgba(1, 1, 1, 0.08)
+      }
+
+      Row {
+        id: contentRow
+        anchors.centerIn: parent
+        spacing: 9
+
+        // Pulsing record indicator dot
+        Item {
+          width: 10
+          height: 10
+          anchors.verticalCenter: parent.verticalCenter
+
+          Rectangle {
+            anchors.centerIn: parent
+            width: 10
+            height: 10
+            radius: 5
+            color: Qt.rgba(1.0, 0.33, 0.38, 0.30)
+            scale: recDot.opacity > 0.6 ? 1.35 : 0.9
+            Behavior on scale {
+              NumberAnimation { duration: 550; easing.type: Easing.InOutSine }
+            }
+          }
+
+          Rectangle {
+            id: recDot
+            anchors.centerIn: parent
+            width: 8
+            height: 8
+            radius: 4
+            color: "#ff5560"
+
+            SequentialAnimation on opacity {
+              running: Capture.State.recording
+              loops: Animation.Infinite
+              NumberAnimation { from: 1.0; to: 0.32; duration: 650; easing.type: Easing.InOutSine }
+              NumberAnimation { from: 0.32; to: 1.0; duration: 650; easing.type: Easing.InOutSine }
+            }
+          }
+        }
+
+        Text {
+          anchors.verticalCenter: parent.verticalCenter
+          text: "REC"
+          font.family: Shell.Theme.fontFamily
+          font.pixelSize: 11
+          font.weight: Font.DemiBold
+          font.letterSpacing: 0.9
+          color: Shell.Theme.colors.text
+        }
+
+        Text {
+          anchors.verticalCenter: parent.verticalCenter
+          text: Capture.State.formattedTime
+          font.family: Shell.Theme.plexFontFamily
+          font.pixelSize: 12
+          font.weight: Font.Medium
+          color: Qt.alpha(Shell.Theme.colors.text, 0.88)
+        }
+
+        Rectangle {
+          anchors.verticalCenter: parent.verticalCenter
+          width: 1
+          height: 14
+          color: Qt.alpha(Shell.Theme.colors.text, 0.16)
+        }
+
+        Row {
+          anchors.verticalCenter: parent.verticalCenter
+          spacing: 5
+
+          Rectangle {
+            anchors.verticalCenter: parent.verticalCenter
+            width: 8
+            height: 8
+            radius: 2
+            color: hoverArea.containsMouse ? "#ff5560" : Qt.alpha(Shell.Theme.colors.text, 0.78)
+            Behavior on color {
+              ColorAnimation { duration: 120 }
+            }
+          }
+
+          Text {
+            anchors.verticalCenter: parent.verticalCenter
+            text: "Stop"
+            font.family: Shell.Theme.fontFamily
+            font.pixelSize: 11
+            font.weight: Font.Medium
+            color: hoverArea.containsMouse ? Shell.Theme.colors.text : Qt.alpha(Shell.Theme.colors.text, 0.78)
+          }
+        }
+      }
+
+      MouseArea {
+        id: hoverArea
+        anchors.fill: parent
+        hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
+        onClicked: Capture.State.stop()
+      }
+    }
+  }
+}

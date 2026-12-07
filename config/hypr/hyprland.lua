@@ -173,10 +173,17 @@ hl.window_rule({
     no_focus = true,
 })
 
+hl.window_rule({
+    name   = "pond-satty-center",
+    match  = { class = "^com\\.gabm\\.satty$" },
+    float  = true,
+    center = true,
+})
+
 -- Pond shell layer rules (blur for sidebar/cards/launcher, instant overlay for zones)
 hl.layer_rule({
     name         = "pond-shell-blur",
-    match        = { namespace = "^pond-((sidebar|volume|brightness|keyboard)$|calendar-|battery-|notification-|settings-)" },
+    match        = { namespace = "^pond-((sidebar|volume|brightness|keyboard|recording-pill)$|calendar-|battery-|notification-|settings-)" },
     blur         = true,
     xray         = false,
     ignore_alpha = 0.05,
@@ -281,12 +288,16 @@ for i = 1, 9 do
     hl.bind(mainMod .. " + ALT + " .. i, hl.dsp.exec_cmd(shellCmd .. " ipc call zones snap " .. i))
 end
 
--- Screenshots (saves to ~/Pictures/Screenshots, copies to clipboard, shows Pond preview)
-local configHome = os.getenv("XDG_CONFIG_HOME") or ((os.getenv("HOME") or "") .. "/.config")
-local screenshotCmd = configHome .. "/hypr/screenshot.sh"
-hl.bind(mainMod .. " + S",         hl.dsp.exec_cmd(screenshotCmd .. " region"))
+-- Capture: Omarchy-style screenshots (Satty), screen recording (GSR), and color picker
+local configHome      = os.getenv("XDG_CONFIG_HOME") or ((os.getenv("HOME") or "") .. "/.config")
+local screenshotCmd   = configHome .. "/hypr/screenshot.sh"
+local screenrecordCmd = configHome .. "/hypr/screenrecord.sh"
+hl.bind(mainMod .. " + S",         hl.dsp.exec_cmd(screenshotCmd .. " annotate-region"))
 hl.bind(mainMod .. " + SHIFT + S", hl.dsp.exec_cmd(screenshotCmd .. " region"))
-hl.bind(mainMod .. " + ALT + S",   hl.dsp.exec_cmd(screenshotCmd .. " screen"))
+hl.bind(mainMod .. " + ALT + S",   hl.dsp.exec_cmd(screenshotCmd .. " annotate-screen"))
+hl.bind(mainMod .. " + SHIFT + R", hl.dsp.exec_cmd(screenrecordCmd .. " toggle-region"))
+hl.bind(mainMod .. " + ALT + R",   hl.dsp.exec_cmd(screenrecordCmd .. " toggle-screen"))
+hl.bind(mainMod .. " + SHIFT + C", hl.dsp.exec_cmd(screenshotCmd .. " color"))
 
 -- Session / Power
 hl.bind("CTRL + ALT + Delete", hl.dsp.exit())

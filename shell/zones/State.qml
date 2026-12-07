@@ -382,7 +382,7 @@ Singleton {
     if (workspaceName && workspaceName.indexOf("special:") === 0) return;
     const cls = String(appClass || "").toLowerCase();
     const ttl = String(title || "").toLowerCase();
-    if (/polkit|pinentry|zenity|kdialog|xdg-desktop-portal|vicinae|nm-connection-editor|blueman/.test(cls))
+    if (/polkit|pinentry|zenity|kdialog|xdg-desktop-portal|vicinae|nm-connection-editor|blueman|satty/.test(cls))
       return;
     if (/picture-in-picture|notificationtoasts_/.test(ttl))
       return;
