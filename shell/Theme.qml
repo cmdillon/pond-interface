@@ -19,11 +19,9 @@ Singleton {
   readonly property Themes.Hazel hazelScheme: Themes.Hazel {}
   readonly property Themes.Wisteria wisteriaScheme: Themes.Wisteria {}
   readonly property Themes.North northScheme: Themes.North {}
-  readonly property color sidebarCardOutline: translucent ? colors.panelBorder : colors.sidebarCardOutline
-  readonly property color sidebarCardFill: translucent
-      ? Qt.alpha(colors.menuSurface, 0.86) : colors.sidebarCardFill
-  readonly property color sidebarCardHoverFill: translucent
-      ? Qt.tint(Qt.alpha(colors.menuSurface, 0.92), colors.drawerRowHover) : colors.sidebarCardHoverFill
+  readonly property color sidebarCardOutline: colors.sidebarCardOutline
+  readonly property color sidebarCardFill: colors.sidebarCardFill
+  readonly property color sidebarCardHoverFill: colors.sidebarCardHoverFill
   readonly property color sidebarHoverFill: colors.sidebarHoverFill
   readonly property color sidebarClearFill: colors.sidebarClearFill
 
