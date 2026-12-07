@@ -19,7 +19,11 @@ import time
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from kdl import atomic_write, nodes, tokens
 
-CONFIG = Path(os.environ.get('XDG_CONFIG_HOME', Path.home() / '.config')) / 'niri'
+CONFIG_HOME = Path(os.environ.get('XDG_CONFIG_HOME', Path.home() / '.config'))
+CONFIG = CONFIG_HOME / 'niri'
+HYPR_DISPLAYS_LUA = CONFIG_HOME / 'hypr/pond-displays.lua'
+IS_HYPRLAND = bool(os.environ.get('HYPRLAND_INSTANCE_SIGNATURE'))
+HYPR_TRANSFORMS = ('Normal', '90', '180', '270', 'Flipped', 'Flipped90', 'Flipped180', 'Flipped270')
 GREETER = Path('/var/lib/pond-greeter/outputs.kdl')
 GREETER_KEYS = ('mode', 'scale', 'transform', 'position', 'focus-at-startup')
 SCALES = (0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2)
@@ -37,7 +41,63 @@ def run(*args):
     return p.stdout
 
 
+def _hypr_outputs():
+    raw = json.loads(run('hyprctl', '-j', 'monitors'))
+    result = {}
+    for m in raw:
+        if m.get('disabled'):
+            continue
+        name = m['name']
+        modes = []
+        seen = set()
+        for entry in (m.get('availableModes') or []):
+            # Format: "2560x1600@165.00Hz"
+            try:
+                dims, hz_str = entry.split('@', 1)
+                w_s, h_s = dims.split('x', 1)
+                w, h = int(w_s), int(h_s)
+                rate = int(round(float(hz_str.rstrip('Hz')) * 1000))
+                if (w, h, rate) not in seen:
+                    seen.add((w, h, rate))
+                    modes.append({'width': w, 'height': h, 'refresh_rate': rate})
+            except Exception:
+                continue
+        cur_w, cur_h = int(m.get('width', 0)), int(m.get('height', 0))
+        cur_rate = int(round(float(m.get('refreshRate', 60.0)) * 1000))
+        cur_idx = next((i for i, md in enumerate(modes)
+                        if md['width'] == cur_w and md['height'] == cur_h and abs(md['refresh_rate'] - cur_rate) < 100), None)
+        if cur_idx is None:
+            modes.insert(0, {'width': cur_w, 'height': cur_h, 'refresh_rate': cur_rate})
+            cur_idx = 0
+        scale = float(m.get('scale', 1.0)) or 1.0
+        t_idx = int(m.get('transform', 0)) % len(HYPR_TRANSFORMS)
+        transform = HYPR_TRANSFORMS[t_idx]
+        lw, lh = (cur_h / scale, cur_w / scale) if t_idx % 2 == 1 else (cur_w / scale, cur_h / scale)
+        result[name] = {
+            'name': name,
+            'make': m.get('make') or '',
+            'model': m.get('model') or '',
+            'serial': m.get('serial') or None,
+            'modes': modes,
+            'current_mode': cur_idx,
+            'is_custom_mode': False,
+            'vrr_supported': True,
+            'vrr_enabled': bool(m.get('vrr')),
+            'logical': {
+                'x': int(m.get('x', 0)),
+                'y': int(m.get('y', 0)),
+                'width': int(math.ceil(lw)),
+                'height': int(math.ceil(lh)),
+                'scale': scale,
+                'transform': transform,
+            },
+        }
+    return result
+
+
 def outputs():
+    if IS_HYPRLAND:
+        return _hypr_outputs()
     active = {k: v for k, v in json.loads(run('niri', 'msg', '-j', 'outputs')).items() if v.get('logical')}
     for name, monitor in active.items():
         if monitor.get('current_mode') is None:
@@ -248,6 +308,8 @@ def validate_config(text):
 
 
 def publish():
+    if IS_HYPRLAND:
+        return {}
     ts = tokens((CONFIG / 'cfg/display.kdl').read_text())
     lines = []
     for first, _, op, cl in nodes(ts):
@@ -306,7 +368,65 @@ def restore(before):
     if rects: set_positions(rects)
 
 
+def _hypr_apply(action, name='', value='', expected_identity=''):
+    before = outputs()
+    wanted = copy.deepcopy(before)
+    if action == 'arrange':
+        request = json.loads(name)
+        positions = request['positions']
+        rects = [dict(r, x=next(p['x'] for p in positions if p['name'] == r['name']),
+                      y=next(p['y'] for p in positions if p['name'] == r['name'])) for r in geometry(before)]
+        rects = normalize(rects)
+    else:
+        if name not in before:
+            raise ValueError('Display is no longer connected')
+        m = wanted[name]
+        if action == 'scale':
+            m['logical']['scale'] = float(value)
+        elif action == 'rotate':
+            m['logical']['transform'] = rotated_transform(m['logical']['transform'], value)
+        elif action in ('resolution', 'refresh'):
+            mode = current_mode(m)
+            candidates = [(i, x) for i, x in advertised_modes(m) if (f'{x["width"]}x{x["height"]}' == value if action == 'resolution'
+                          else x['width'] == mode['width'] and x['height'] == mode['height'] and str(x['refresh_rate']) == value)]
+            if not candidates:
+                raise ValueError('This display does not advertise that mode')
+            index, _ = min(candidates, key=lambda entry: abs(entry[1]['refresh_rate'] - mode['refresh_rate']))
+            m['current_mode'] = index
+        elif action == 'vrr':
+            m['vrr_enabled'] = value == 'on'
+        elif action == 'primary':
+            return status(before)
+        else:
+            raise ValueError('Unknown display action')
+        w, h = map(int, logical_size(m))
+        m['logical'].update(width=w, height=h)
+        rects = reflow(before, wanted) if action in ('scale', 'resolution', 'rotate') else geometry(before)
+    for r in rects:
+        wanted[r['name']]['logical'].update(x=r['x'], y=r['y'])
+
+    lines = ['-- Managed by Pond Display Settings']
+    for mon_name, m in sorted(wanted.items()):
+        md = current_mode(m)
+        hz = f'{md["refresh_rate"] / 1000:.2f}'
+        mode_str = f'{md["width"]}x{md["height"]}@{hz}'
+        t_idx = HYPR_TRANSFORMS.index(m['logical']['transform'])
+        pos = f'{m["logical"]["x"]}x{m["logical"]["y"]}'
+        vrr = 1 if m.get('vrr_enabled') else 0
+        lines.append(
+            f'hl.monitor({{ output = {json.dumps(mon_name)}, mode = {json.dumps(mode_str)}, '
+            f'position = {json.dumps(pos)}, scale = {m["logical"]["scale"]:g}, transform = {t_idx}, vrr = {vrr} }})'
+        )
+    lua = '\n'.join(lines) + '\n'
+    atomic_write(HYPR_DISPLAYS_LUA, lua)
+    run('hyprctl', 'eval', lua)
+    time.sleep(0.15)
+    return status()
+
+
 def apply(action, name='', value='', expected_identity=''):
+    if IS_HYPRLAND:
+        return _hypr_apply(action, name, value, expected_identity)
     path = CONFIG / 'cfg/display.kdl'
     with (CONFIG / '.pond-display.lock').open('w') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)

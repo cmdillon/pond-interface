@@ -67,13 +67,23 @@ def brightness_device(output, cached=""):
 
 
 def status(output, cached=""):
-    outputs = json.loads(run("niri", "msg", "-j", "outputs"))
-    monitor = outputs.get(output)
-    result = {"output": output, "connected": bool(monitor and monitor.get("logical")),
+    result = {"output": output, "connected": False,
               "brightness": None, "brightnessDevice": None, "brightnessError": ""}
+    if os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+        monitors = json.loads(run("hyprctl", "-j", "monitors"))
+        monitor = next((m for m in monitors if m.get("name") == output and not m.get("disabled")), None)
+        if monitor:
+            result["connected"] = True
+            result.update(width=int(monitor["width"]), height=int(monitor["height"]),
+                          scale=float(monitor.get("scale", 1.0)))
+    else:
+        outputs = json.loads(run("niri", "msg", "-j", "outputs"))
+        monitor = outputs.get(output)
+        if monitor and monitor.get("logical"):
+            mode = monitor["modes"][monitor["current_mode"]]
+            result["connected"] = True
+            result.update(width=mode["width"], height=mode["height"], scale=monitor["logical"]["scale"])
     if result["connected"]:
-        mode = monitor["modes"][monitor["current_mode"]]
-        result.update(width=mode["width"], height=mode["height"], scale=monitor["logical"]["scale"])
         try:
             device = brightness_device(output, cached)
             result["brightness"] = device["current"] / device["max"]

@@ -290,3 +290,7 @@ hl.bind(mainMod .. " + ALT + S",   hl.dsp.exec_cmd(screenshotCmd .. " screen"))
 -- Session / Power
 hl.bind("CTRL + ALT + Delete", hl.dsp.exit())
 hl.bind(mainMod .. " + SHIFT + P", hl.dsp.dpms("off"))
+
+-- Optional Pond Settings GUI overrides (input & displays)
+pcall(dofile, configHome .. "/hypr/pond-input.lua")
+pcall(dofile, configHome .. "/hypr/pond-displays.lua")

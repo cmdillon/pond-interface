@@ -12,7 +12,11 @@ from PyQt6.QtCore import QDateTime, QLocale, QTimeZone
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from kdl import atomic_write, get_properties, set_properties
 
-INPUT = Path(os.environ.get('XDG_CONFIG_HOME', Path.home() / '.config')) / 'niri/cfg/input.kdl'
+CONFIG_HOME = Path(os.environ.get('XDG_CONFIG_HOME', Path.home() / '.config'))
+INPUT = CONFIG_HOME / 'niri/cfg/input.kdl'
+HYPR_INPUT_LUA = CONFIG_HOME / 'hypr/pond-input.lua'
+HYPR_INPUT_JSON = CONFIG_HOME / 'pond-interface/hypr-input.json'
+IS_HYPRLAND = bool(os.environ.get('HYPRLAND_INSTANCE_SIGNATURE'))
 ENGLISH = QLocale('en_US')
 
 
@@ -41,8 +45,74 @@ def languages(names=()):
     return sorted(result, key=lambda item: item['label'].casefold())
 
 
+def _hypr_input_state():
+    defaults = {
+        'kb_layout': 'us', 'kb_variant': '',
+        'pointers': {
+            'mouse': {'speed': 0.25, 'scroll': 1.0, 'acceleration': False, 'natural': False},
+            'touchpad': {'speed': 0.5, 'scroll': 1.0, 'acceleration': True, 'natural': True},
+        }
+    }
+    try:
+        saved = json.loads(HYPR_INPUT_JSON.read_text())
+        if isinstance(saved, dict):
+            defaults.update({k: v for k, v in saved.items() if k in ('kb_layout', 'kb_variant')})
+            if isinstance(saved.get('pointers'), dict):
+                for dev in ('mouse', 'touchpad'):
+                    if isinstance(saved['pointers'].get(dev), dict):
+                        defaults['pointers'][dev].update(saved['pointers'][dev])
+    except OSError:
+        pass
+    return defaults
+
+
+def _write_hypr_input(state):
+    atomic_write(HYPR_INPUT_JSON, json.dumps(state, indent=2) + '\n')
+    m = state['pointers']['mouse']
+    tp = state['pointers']['touchpad']
+    sens = round(float(m['speed']) * 2 - 1, 2)
+    accel = 'adaptive' if m['acceleration'] else 'flat'
+    m_scroll = round(max(float(m['scroll']), 0.1), 2)
+    tp_scroll = round(max(float(tp['scroll']), 0.1), 2)
+    lua = (
+        '-- Managed by Pond System Settings\n'
+        'hl.config({\n'
+        '    input = {\n'
+        f'        kb_layout = {json.dumps(state["kb_layout"])},\n'
+        f'        kb_variant = {json.dumps(state["kb_variant"])},\n'
+        f'        sensitivity = {sens},\n'
+        f'        accel_profile = {json.dumps(accel)},\n'
+        f'        scroll_factor = {m_scroll},\n'
+        f'        natural_scroll = {"true" if m["natural"] else "false"},\n'
+        '        touchpad = {\n'
+        f'            natural_scroll = {"true" if tp["natural"] else "false"},\n'
+        f'            scroll_factor = {tp_scroll},\n'
+        '        },\n'
+        '    },\n'
+        '})\n'
+    )
+    atomic_write(HYPR_INPUT_LUA, lua)
+    run('hyprctl', 'eval', lua)
+
+
 def keyboard():
-    return json.loads(run('niri', 'msg', '-j', 'keyboard-layouts'))
+    if not IS_HYPRLAND:
+        return json.loads(run('niri', 'msg', '-j', 'keyboard-layouts'))
+    devices = json.loads(run('hyprctl', '-j', 'devices'))
+    keyboards = devices.get('keyboards') or []
+    main_kb = next((k for k in keyboards if k.get('main')), keyboards[0] if keyboards else None)
+    if not main_kb:
+        return {'names': ['English (US)'], 'current_idx': 0}
+    labels = {item['id']: item['label'] for item in layouts()}
+    codes = [c.strip() for c in str(main_kb.get('layout') or 'us').split(',') if c.strip()] or ['us']
+    variants = [v.strip() for v in str(main_kb.get('variant') or '').split(',')]
+    names = []
+    for i, code in enumerate(codes):
+        var = variants[i] if i < len(variants) else ''
+        key = f'{code}({var})' if var else code
+        names.append(labels.get(key) or labels.get(code) or main_kb.get('active_keymap') or code)
+    idx = max(0, min(len(names) - 1, int(main_kb.get('active_layout_index') or 0)))
+    return {'names': names, 'current_idx': idx}
 
 
 def zone(identifier, now):
@@ -79,11 +149,15 @@ def status():
     ids = {item['label']: item['id'] for item in layouts()}
     names = keyboard()['names']
     timezone = bytes(QTimeZone.systemTimeZoneId()).decode()
-    text = INPUT.read_text()
+    if IS_HYPRLAND:
+        pointers = _hypr_input_state()['pointers']
+    else:
+        text = INPUT.read_text()
+        pointers = {device: pointer_settings(text, device) for device in ('mouse', 'touchpad')}
     devices = subprocess.run(['udevadm', 'info', '--export-db', '--subsystem-match=input'], capture_output=True, text=True).stdout
     return {'selectedLanguages': [ids.get(name, name) for name in names], 'languageNames': names,
             'timezone': timezone, 'timezoneLabel': zone(timezone, QDateTime.currentDateTimeUtc())['label'],
-            'pointers': {device: pointer_settings(text, device) for device in ('mouse', 'touchpad')},
+            'pointers': pointers,
             'pointerDevice': 'touchpad' if 'ID_INPUT_TOUCHPAD=1' in devices else 'mouse'}
 
 
@@ -115,6 +189,15 @@ def toggle_language(identifier):
     if not chosen: raise ValueError('Keep at least one keyboard language')
     names = [labels[value] for value in chosen]
     layout, variant = zip(*(value.rstrip(')').partition('(')[::2] for value in chosen))
+    if IS_HYPRLAND:
+        state = _hypr_input_state()
+        state['kb_layout'] = ','.join(layout)
+        state['kb_variant'] = ','.join(variant)
+        _write_hypr_input(state)
+        active = current['names'][current['current_idx']]
+        if active in names:
+            run('hyprctl', 'switchxkblayout', 'all', str(names.index(active)))
+        return status()
     previous = INPUT.read_text()
     try: apply_languages(set_properties(previous, ('input', 'keyboard', 'xkb'),
                                         {'layout': ','.join(layout), 'variant': ','.join(variant)}), names)
@@ -132,8 +215,15 @@ def set_timezone(identifier):
 
 
 def set_mouse(pointers):
-    text = INPUT.read_text()
     pointers = json.loads(pointers)
+    if IS_HYPRLAND:
+        state = _hypr_input_state()
+        for device in ('mouse', 'touchpad'):
+            if device in pointers:
+                state['pointers'][device].update(pointers[device])
+        _write_hypr_input(state)
+        return status()
+    text = INPUT.read_text()
     for device in ('mouse', 'touchpad'):
         values = pointers[device]
         text = set_properties(text, ('input', device), {

@@ -110,7 +110,79 @@ def merged(text):
     return ts, block, own, items
 
 
+IS_HYPRLAND = bool(os.environ.get('HYPRLAND_INSTANCE_SIGNATURE'))
+HYPR_MODMASK = ((64, 'Mod'), (4, 'Ctrl'), (1, 'Shift'), (8, 'Alt'))
+
+
+HYPR_KNOWN_BINDS = {
+    (('Mod',), 'Return'): ('Applications', 'Open Terminal (Kitty)'),
+    (('Mod',), 'E'): ('Applications', 'Open File Manager (Nautilus)'),
+    (('Mod',), 'Space'): ('Shell', 'Open Launcher (Vicinae)'),
+    (('Mod',), 'V'): ('Shell', 'Open Clipboard History'),
+    (('Mod',), 'B'): ('Shell', 'Toggle Floating Sidebar'),
+    (('Mod', 'Shift'), 'B'): ('Shell', 'Expand / Collapse Sidebar'),
+    (('Mod', 'Alt'), 'B'): ('Shell', 'Toggle Sidebar Edge Auto-Reveal'),
+    (('Mod',), 'comma'): ('Shell', 'Toggle Pond Settings'),
+    (('Mod',), 'L'): ('Shell', 'Lock Screen'),
+    (('Mod',), 'K'): ('Shell', 'Switch Keyboard Language'),
+    (('Mod',), 'S'): ('Screenshots', 'Capture Region Screenshot'),
+    (('Mod', 'Shift'), 'S'): ('Screenshots', 'Capture Region Screenshot'),
+    (('Mod', 'Alt'), 'S'): ('Screenshots', 'Capture Active Monitor'),
+    (('Mod',), 'O'): ('Overview', 'Toggle Workspace Overview'),
+    (('Alt',), 'Tab'): ('Overview', 'Switch Window (Next)'),
+    (('Alt', 'Shift'), 'Tab'): ('Overview', 'Switch Window (Previous)'),
+    (('Mod',), 'Z'): ('Zones', 'Open Zone Picker / Visual Editor'),
+    (('Mod', 'Shift'), 'Z'): ('Zones', 'Cycle Zone Layout'),
+    (('Mod', 'Alt'), 'F'): ('Zones', 'Snap Window Full Work Area'),
+    (('Mod', 'Alt'), 'Left'): ('Zones', 'Snap Window Left Half'),
+    (('Mod', 'Alt'), 'Right'): ('Zones', 'Snap Window Right Half'),
+    (('Mod', 'Alt'), 'Up'): ('Zones', 'Snap Window Top Half'),
+    (('Mod', 'Alt'), 'Down'): ('Zones', 'Snap Window Bottom Half'),
+    (('Mod',), 'Q'): ('Windows', 'Close Window'),
+    (('Mod',), 'T'): ('Windows', 'Toggle Floating'),
+    (('Mod',), 'F'): ('Windows', 'Toggle Fullscreen'),
+    (('Mod',), 'C'): ('Windows', 'Center Window'),
+    (('Mod',), 'Tab'): ('Workspaces', 'Previous Workspace'),
+    (('Ctrl', 'Alt'), 'Delete'): ('Session', 'Exit Hyprland'),
+    (('Mod', 'Shift'), 'P'): ('Session', 'Power Off Monitors'),
+}
+
+
+def _hypr_load():
+    raw = json.loads(run('hyprctl', '-j', 'binds'))
+    binds = []
+    seen = set()
+    for idx, b in enumerate(raw):
+        key = str(b.get('key') or '')
+        if not key or key.startswith('mouse') or key.startswith('XF86'):
+            continue
+        mask = int(b.get('modmask') or 0)
+        mods = tuple(label for bit, label in HYPR_MODMASK if mask & bit)
+        if (mods, key) in seen:
+            continue
+        seen.add((mods, key))
+        if (mods, key) in HYPR_KNOWN_BINDS:
+            section, label = HYPR_KNOWN_BINDS[(mods, key)]
+        elif mods == ('Mod', 'Alt') and key.isdigit():
+            section, label = 'Zones', f'Snap Window to Zone {key}'
+        elif mods == ('Mod',) and key.isdigit():
+            continue
+        elif mods == ('Mod', 'Ctrl') and key.isdigit():
+            continue
+        else:
+            desc = str(b.get('description') or '').strip()
+            disp = str(b.get('dispatcher') or '').strip()
+            if not desc and disp == 'lua':
+                continue
+            section = 'Hyprland'
+            label = desc or disp or key
+        binds.append({'id': idx, 'section': section, 'label': label, 'keys': list(mods) + [key]})
+    return {'binds': binds, 'names': key_names()}
+
+
 def load():
+    if IS_HYPRLAND:
+        return _hypr_load()
     items = merged(BINDS.read_text())[3]
     order = {}
     for item in items: order.setdefault(item['section'], len(order))
@@ -119,6 +191,8 @@ def load():
 
 
 def bind(identifier, combo, force=''):
+    if IS_HYPRLAND:
+        raise RuntimeError('Edit Hyprland keybinds in ~/.config/hypr/hyprland.lua')
     if not re.fullmatch(r'(\w+\+)*\w+', combo): raise ValueError('Invalid shortcut')
     text = BINDS.read_text()
     ts, block, own, items = merged(text)
@@ -162,6 +236,8 @@ def bind(identifier, combo, force=''):
 
 
 def reset():
+    if IS_HYPRLAND:
+        raise RuntimeError('Reset Hyprland keybinds in ~/.config/hypr/hyprland.lua')
     save(DEFAULTS.read_text())
     return load()
 
