@@ -3,13 +3,14 @@ import QtQuick
 import "." as Information
 import ".." as Settings
 import "../.." as Shell
+import "../../updates" as Updates
 import QtQuick.Controls
 
 Settings.Modal {
   id:root
   objectName:"informationPanel"
   title:"Information"
-  contentHeight:556
+  contentHeight:628
   onBackRequested:Settings.State.back()
   Keys.onEscapePressed:Settings.State.back()
   readonly property var rows: [
@@ -84,5 +85,38 @@ Settings.Modal {
     HoverHandler { id:manualHover; cursorShape:Qt.PointingHandCursor }
     TapHandler { onTapped:Settings.State.openPage("manual") }
   }
-  Footer { objectName:"informationFooter"; y:438 }
+  Rectangle {
+    id:updatesRow
+    objectName:"informationUpdates"
+    x:30; y:448; width:520; height:64; radius:12
+    color:updatesHover.hovered || activeFocus ? Shell.PanelStyle.rowHover : Qt.alpha(Shell.PanelStyle.rowHover, 0)
+    border.width:1; border.color:Shell.PanelStyle.outline
+    activeFocusOnTab:true
+    Accessible.role:Accessible.Button
+    Accessible.name:"Updates & history"
+    Accessible.onPressAction:Updates.State.openUpdates(Updates.State.packageCount > 0 ? "pending" : "history")
+    Keys.onReturnPressed:Updates.State.openUpdates(Updates.State.packageCount > 0 ? "pending" : "history")
+    Keys.onSpacePressed:Updates.State.openUpdates(Updates.State.packageCount > 0 ? "pending" : "history")
+    Behavior on color { ColorAnimation { duration:Settings.Style.hoverDuration; easing.type:Easing.OutCubic } }
+    Image {
+      x:22; y:22; width:20; height:20
+      sourceSize:Qt.size(40, 40)
+      source:Qt.resolvedUrl("../../assets/updates/available.svg")
+    }
+    Information.Label {
+      x:54; capY:26; text:"Updates & history"; color:Shell.Theme.colors.text
+      font.family:Shell.Theme.titleFontFamily; font.styleName:"Book"; font.pixelSize:17; font.letterSpacing:0
+    }
+    Text {
+      visible:Updates.State.packageCount > 0
+      anchors.right:parent.right; anchors.rightMargin:20
+      anchors.verticalCenter:parent.verticalCenter
+      text:Updates.State.packageCount + " available"
+      color:"#cba6f7"
+      font.family:Shell.Theme.plexFontFamily; font.pixelSize:12; font.weight:Font.Medium
+    }
+    HoverHandler { id:updatesHover; cursorShape:Qt.PointingHandCursor }
+    TapHandler { onTapped:Updates.State.openUpdates(Updates.State.packageCount > 0 ? "pending" : "history") }
+  }
+  Footer { objectName:"informationFooter"; y:510 }
 }

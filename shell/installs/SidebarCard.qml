@@ -34,6 +34,8 @@ Shell.Card {
         required property bool removal
         readonly property bool canLaunch: status === "installed" && jobId !== "system-update"
             && Installs.State.findApp(name) !== null
+        readonly property bool isSystemUpdate: jobId === "system-update"
+        readonly property bool clickable: canLaunch || isSystemUpdate
         readonly property bool showDismiss: dismiss.visible && (rowHover.hovered || dismiss.hovered)
         readonly property bool uninstall: status === "uninstalling" || status === "uninstalled"
         readonly property bool installFailed: status === "failed" && !removal
@@ -60,7 +62,7 @@ Shell.Card {
           opacity: 1 - Shell.Theme.ramp(root.collapseProgress, 0, 0.3)
           HoverFill {
             anchors.fill: parent
-            active: row.canLaunch && nameHover.hovered
+            active: row.clickable && nameHover.hovered
           }
           Image {
             id: appIcon
@@ -103,11 +105,16 @@ Shell.Card {
           }
           HoverHandler {
             id: nameHover
-            cursorShape: row.canLaunch ? Qt.PointingHandCursor : Qt.ArrowCursor
+            cursorShape: row.clickable ? Qt.PointingHandCursor : Qt.ArrowCursor
           }
           TapHandler {
-            enabled: row.canLaunch
-            onTapped: Installs.State.launch(row.jobId)
+            enabled: row.clickable
+            onTapped: {
+              if (row.isSystemUpdate)
+                Updates.State.openUpdates(row.status === "installed" ? "history" : "pending");
+              else
+                Installs.State.launch(row.jobId);
+            }
           }
         }
         Installs.Indicator {

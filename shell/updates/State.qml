@@ -9,15 +9,98 @@ Singleton {
   id: root
   property string status: ""
   property string pending: ""
+  property string initialTab: "pending"
 
-  function start() {
-    if (status !== "available") return;
+  property var packages: []
+  property var lastRunPackages: []
+  readonly property int packageCount: packages.length
+  property bool rebootRequired: false
+  property var rebootReasons: []
+  property string checkedAt: ""
+  property string checkError: ""
+  property bool loadingPending: false
+
+  property var historySessions: []
+  property bool loadingHistory: false
+
+  property string liveStage: "Preparing update…"
+  property string liveCurrent: ""
+  property var liveCompleted: []
+  property int liveCompletedCount: 0
+  readonly property int liveDisplayTotal: Math.max(packageCount, liveCompletedCount)
+  property string liveLastLine: ""
+  property string errorMessage: ""
+  property int logOffset: -1
+
+  signal tabRequested(string tab)
+
+  readonly property string helper: Quickshell.shellDir + "/updates/control.py"
+  readonly property string runLogPath: Quickshell.env("XDG_RUNTIME_DIR") + "/pond-update.log"
+  readonly property string offsetPath: Quickshell.env("XDG_RUNTIME_DIR") + "/pond-update.offset"
+
+  function openUpdates(tab) {
+    initialTab = tab || "pending";
+    tabRequested(initialTab);
+    if (status !== "updating") refreshPending(false);
+    refreshHistory();
+    if (Settings.State.opened) Settings.State.openPage("updates");
+    else Settings.State.open("", "updates");
+  }
+
+  function refreshPending(clearLastRun) {
+    if (pendingQuery.running) return;
+    if (clearLastRun) {
+      lastRunPackages = [];
+      errorMessage = "";
+      checkError = "";
+      if (status === "complete") status = "";
+    }
+    loadingPending = true;
+    pendingQuery.running = true;
+  }
+
+  function clearError() {
+    errorMessage = "";
+  }
+
+  function refreshHistory() {
+    if (historyQuery.running) return;
+    loadingHistory = true;
+    historyQuery.running = true;
+  }
+
+  function pollLive() {
+    if (liveQuery.running || status !== "updating") return;
+    liveQuery.command = ["python3", root.helper, "live", String(root.logOffset), root.runLogPath];
+    liveQuery.running = true;
+  }
+
+  function start(keepModalOpen) {
+    if (status !== "available" && packageCount === 0) return;
+    if (status === "updating") return;
     pending = "";
-    Settings.State.close();
-    Quickshell.execDetached(["sh", "-c", 'rm -f "$1.after"; echo updating > "$1"; '
-        + 'pm -u; case $? in 0) echo complete ;; 2) echo restart ;; *) echo failed ;; esac > "$1"; '
+    errorMessage = "";
+    checkError = "";
+    lastRunPackages = packages.slice();
+    liveStage = "Preparing update…";
+    liveCurrent = "";
+    liveCompleted = [];
+    liveCompletedCount = 0;
+    liveLastLine = "";
+    if (!keepModalOpen) Settings.State.close();
+    Quickshell.execDetached([
+      "sh", "-c",
+      'trap \'echo failed > "$1"; exit 1\' INT TERM HUP; '
+        + 'rm -f "$1.after" "$3"; '
+        + 'stat -c%s /var/log/pacman.log 2>/dev/null > "$4" || echo 0 > "$4"; '
+        + 'echo updating > "$1"; '
+        + 'pm -u > "$3" 2>&1; '
+        + 'rc=$?; trap - INT TERM HUP; '
+        + 'case $rc in 0) echo complete ;; 2) echo restart ;; *) echo failed ;; esac > "$1"; '
         + 'action=$(cat "$1.after" 2>/dev/null) && [ -n "$action" ] && python3 "$2" "$action"',
-      "sh", statusFile.path, Quickshell.shellDir + "/settings/session.py"]);
+      "sh", statusFile.path, Quickshell.shellDir + "/settings/session.py",
+      runLogPath, offsetPath
+    ]);
   }
 
   function after(action) {
@@ -25,28 +108,148 @@ Singleton {
     afterFile.setText(pending);
   }
 
+  function isCompleted(name) {
+    return liveCompleted.indexOf(name) >= 0;
+  }
+
   Timer {
     interval: 12 * 60 * 60 * 1000
     running: true
     repeat: true
     triggeredOnStart: true
-    onTriggered: check.running = true
+    onTriggered: {
+      if (root.status !== "updating") root.refreshPending(false);
+    }
   }
 
   Process {
-    id: check
-    command: ["pm", "-a"]
-    stdout: StdioCollector { id: output }
-    onExited: exitCode => {
-      if (exitCode === 0 && (root.status === "" || root.status === "available"))
-        root.status = output.text.trim() === "true" ? "available" : "";
+    id: pendingQuery
+    command: ["python3", root.helper, "pending"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        root.loadingPending = false;
+        try {
+          const data = JSON.parse(text);
+          root.checkError = data.checkError || "";
+          root.checkedAt = data.checkedAt || "";
+          if (typeof data.logOffset === "number" && root.status !== "updating")
+            root.logOffset = data.logOffset;
+          // Don't wipe existing pending list/status on a transient offline mirror error.
+          if (root.checkError === "" || (data.packages && data.packages.length > 0)) {
+            root.packages = data.packages || [];
+            root.rebootRequired = !!data.rebootRequired;
+            root.rebootReasons = data.rebootReasons || [];
+            if (root.status === "" || root.status === "available")
+              root.status = root.packages.length > 0 ? "available" : "";
+          }
+        } catch (e) {
+          console.warn("Updates: could not parse pending updates", e);
+        }
+      }
     }
+    onExited: exitCode => {
+      if (exitCode !== 0) root.loadingPending = false;
+    }
+  }
+
+  Process {
+    id: historyQuery
+    command: ["python3", root.helper, "history"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        root.loadingHistory = false;
+        try {
+          const data = JSON.parse(text);
+          root.historySessions = data.sessions || [];
+        } catch (e) {
+          console.warn("Updates: could not parse history", e);
+        }
+      }
+    }
+    onExited: exitCode => {
+      if (exitCode !== 0) root.loadingHistory = false;
+    }
+  }
+
+  Process {
+    id: liveQuery
+    stdout: StdioCollector {
+      onStreamFinished: {
+        try {
+          const data = JSON.parse(text);
+          root.liveStage = data.stage || "Updating…";
+          root.liveCurrent = data.current || "";
+          root.liveCompleted = data.completed || [];
+          root.liveCompletedCount = data.completedCount || 0;
+          root.liveLastLine = data.lastLine || "";
+          if (root.status === "updating") {
+            if (root.packages.length === 0 && data.completedDetails && data.completedDetails.length > 0) {
+              root.lastRunPackages = data.completedDetails.map(d => ({
+                name: d.name, old: d.old || "", new: d.new || "", source: "Arch", reboot: false
+              }));
+            }
+            const total = root.liveDisplayTotal;
+            const pct = total > 0 ? Math.min(99, Math.round((root.liveCompletedCount / total) * 100)) : -1;
+            const prefix = total > 0 && root.liveCompletedCount > 0
+                ? root.liveCompletedCount + "/" + total + " · "
+                : "";
+            const label = root.liveCurrent
+                ? prefix + root.liveCurrent
+                : (prefix ? "Updating " + root.liveCompletedCount + "/" + total : "Updating");
+            Installs.State.update("system-update", label, "installing", pct, root.liveStage);
+          }
+        } catch (e) {
+          console.warn("Updates: could not parse live progress", e);
+        }
+      }
+    }
+  }
+
+  Process {
+    id: errorQuery
+    stdout: StdioCollector {
+      onStreamFinished: {
+        try {
+          const data = JSON.parse(text);
+          root.errorMessage = data.message || "Update failed before completing.";
+        } catch (e) {
+          root.errorMessage = "Update failed before completing.";
+        }
+      }
+    }
+    onExited: exitCode => {
+      if (exitCode !== 0 && root.errorMessage === "")
+        root.errorMessage = "Update failed before completing.";
+    }
+  }
+
+  Timer {
+    interval: 1000
+    running: root.status === "updating"
+    repeat: true
+    triggeredOnStart: false
+    onTriggered: root.pollLive()
   }
 
   Timer {
     interval: 60 * 60 * 1000
     running: root.status === "complete"
     onTriggered: root.status = ""
+  }
+
+  FileView {
+    id: offsetFile
+    path: root.offsetPath
+    watchChanges: true
+    printErrors: false
+    onFileChanged: reload()
+    onLoaded: {
+      const parsed = parseInt(text().trim(), 10);
+      if (!isNaN(parsed) && parsed >= 0) {
+        root.logOffset = parsed;
+        if (root.status === "updating") root.pollLive();
+      }
+    }
   }
 
   FileView {
@@ -59,17 +262,32 @@ Singleton {
       const result = text().trim();
       const wasUpdating = root.status === "updating";
       if (result === "updating") {
+        offsetFile.reload();
+        if (root.packages.length > 0 && root.lastRunPackages.length === 0)
+          root.lastRunPackages = root.packages.slice();
         root.status = "updating";
         Installs.State.update("system-update", "Updating", "installing", -1, "");
       } else if (result === "restart") {
         root.status = "restart";
-        if (wasUpdating) Installs.State.update("system-update", "Update complete", "installed", -1, "");
+        if (wasUpdating) {
+          if (root.packages.length > 0) root.lastRunPackages = root.packages.slice();
+          Installs.State.update("system-update", "Update complete", "installed", -1, "");
+          root.packages = [];
+          root.refreshHistory();
+        }
       } else if (wasUpdating && result === "complete") {
         root.status = "complete";
+        if (root.packages.length > 0) root.lastRunPackages = root.packages.slice();
         Installs.State.update("system-update", "Update complete", "installed", -1, "");
+        root.packages = [];
+        root.refreshHistory();
       } else if (wasUpdating && result === "failed") {
         root.status = "available";
+        root.lastRunPackages = [];
         Installs.State.update("system-update", "Update failed", "failed", -1, "");
+        errorQuery.command = ["python3", root.helper, "error", root.runLogPath];
+        errorQuery.running = true;
+        root.refreshPending(false);
       }
     }
   }

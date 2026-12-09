@@ -262,7 +262,7 @@ PanelWindow {
     anchors.centerIn: parent
     active: root.presented && (root.modalOpen || opacity > 0)
     sourceComponent: ({
-      wallpaper: wallpaperPage, information: informationPage, manual: manualPage, display: displayPage, arrange: arrangePage,
+      wallpaper: wallpaperPage, information: informationPage, manual: manualPage, updates: updatesPage, display: displayPage, arrange: arrangePage,
       system: systemPage, mouse: mousePage, keybinds: keybindsPage, password: passwordPage, lock: lockPage, keyboard: keyboardPage, time: timePage, timezone: timezonePage
     })[root.displayedPage] || appearancePage
     enabled: root.modalOpen
@@ -405,6 +405,13 @@ PanelWindow {
   Component {
     id: manualPage
     Manual.Panel {
+      availableHeight: Math.max(200, root.height - 70)
+      scale: Math.min(1, (root.width - 60) / implicitWidth)
+    }
+  }
+  Component {
+    id: updatesPage
+    Updates.Panel {
       availableHeight: Math.max(200, root.height - 70)
       scale: Math.min(1, (root.width - 60) / implicitWidth)
     }
