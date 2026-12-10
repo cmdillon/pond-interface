@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 
@@ -41,16 +42,31 @@ def run_cmd(cmd, timeout=25, extra_env=None):
     env = {**os.environ, "LC_ALL": "C"}
     if extra_env:
         env.update(extra_env)
+    proc = None
     try:
-        proc = subprocess.run(
+        proc = subprocess.Popen(
             cmd,
-            capture_output=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             text=True,
-            timeout=timeout,
             env=env,
+            start_new_session=True,
         )
-        return proc.returncode, proc.stdout, proc.stderr
-    except (FileNotFoundError, subprocess.TimeoutExpired, OSError) as exc:
+        out, err = proc.communicate(timeout=timeout)
+        return proc.returncode, out, err
+    except subprocess.TimeoutExpired as exc:
+        if proc is not None:
+            try:
+                os.killpg(proc.pid, signal.SIGTERM)
+                proc.communicate(timeout=2)
+            except Exception:
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                    proc.communicate(timeout=1)
+                except Exception:
+                    pass
+        return -1, "", str(exc)
+    except (FileNotFoundError, OSError) as exc:
         return -1, "", str(exc)
 
 
@@ -397,10 +413,62 @@ def cmd_history(max_sessions=15):
     return {"sessions": formatted}
 
 
+def _format_mb(nbytes):
+    return f"{nbytes / (1024 * 1024):.1f} MB"
+
+
+def detect_pacman_download():
+    """Return active pacman DB or package download progress from .part files."""
+    try:
+        sync_dir = "/var/lib/pacman/sync"
+        if os.path.isdir(sync_dir):
+            parts = []
+            for name in os.listdir(sync_dir):
+                if name.endswith(".db.part"):
+                    full = os.path.join(sync_dir, name)
+                    try:
+                        st = os.stat(full)
+                        parts.append((st.st_mtime, name[:-5], st.st_size))
+                    except OSError:
+                        pass
+            if parts:
+                parts.sort(reverse=True)
+                _, db_name, size = parts[0]
+                return (f"Syncing {db_name} ({_format_mb(size)})…", "")
+    except OSError:
+        pass
+
+    try:
+        cache_dir = "/var/cache/pacman/pkg"
+        if os.path.isdir(cache_dir):
+            parts = []
+            for name in os.listdir(cache_dir):
+                if name.endswith(".part") and ".pkg.tar" in name:
+                    full = os.path.join(cache_dir, name)
+                    try:
+                        st = os.stat(full)
+                        parts.append((st.st_mtime, name, st.st_size))
+                    except OSError:
+                        pass
+            if parts:
+                parts.sort(reverse=True)
+                _, fname, size = parts[0]
+                # pkgname-pkgver-pkgrel-arch.pkg.tar.zst.part -> pkgname
+                base = fname.split(".pkg.tar", 1)[0]
+                segs = base.rsplit("-", 3)
+                pkg = segs[0] if len(segs) >= 4 else base
+                return (f"Downloading {pkg} ({_format_mb(size)})…", pkg)
+    except OSError:
+        pass
+
+    return None
+
+
 def detect_active_worker():
-    """Inspect /proc to detect active paru/makepkg/flatpak work between pacman.log writes."""
+    """Inspect /proc to detect active pacman/paru/makepkg/flatpak work between pacman.log writes."""
     my_uid = os.getuid()
     aur_pkg = ""
+    has_pacman = False
     has_paru = False
     has_makepkg = False
     has_flatpak = False
@@ -415,14 +483,20 @@ def detect_active_worker():
             continue
         pdir = f"/proc/{entry}"
         try:
-            if os.stat(pdir).st_uid != my_uid:
-                continue
+            uid = os.stat(pdir).st_uid
             with open(f"{pdir}/cmdline", "rb") as fh:
                 parts = [p.decode("utf-8", "replace") for p in fh.read().split(b"\0") if p]
             if not parts:
                 continue
             exe = os.path.basename(parts[0])
             cmd_joined = " ".join(parts)
+            # Detect real system pacman (root, not checkupdates' temp dbpath).
+            if exe == "pacman" and uid == 0 and "--dbpath" not in parts:
+                if any(flag in parts for flag in ("--sync", "-Syu", "--upgrade", "-U")):
+                    has_pacman = True
+                continue
+            if uid != my_uid:
+                continue
             if exe == "makepkg" or (exe in ("bash", "sh") and "/usr/bin/makepkg" in cmd_joined):
                 has_makepkg = True
                 try:
@@ -441,16 +515,67 @@ def detect_active_worker():
         except OSError:
             continue
 
+    if has_pacman:
+        dl = detect_pacman_download()
+        if dl:
+            return dl
+        return None
     if has_makepkg:
         return (
             f"Building AUR package: {aur_pkg}…" if aur_pkg else "Building AUR package…",
             aur_pkg,
         )
-    if has_paru:
-        return ("Checking & downloading AUR updates…", aur_pkg)
     if has_flatpak:
         return ("Updating Flatpak apps…", "")
+    if has_paru:
+        return ("Checking & downloading AUR updates…", aur_pkg)
     return None
+
+
+FLATPAK_ROW_RE = re.compile(r"^\s*(\d+)\.\s+(?:\S+\s+)?([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+)\s+(\S+)")
+FLATPAK_PROG_RE = re.compile(r"Updating\s+(\d+)/(\d+).*?(\d+)%")
+
+
+def parse_flatpak_live(lines):
+    """Extract Flatpak update items, active progress, and completed app IDs from pm -u log."""
+    idx_to_app = {}
+    completed_ids = []
+    active_stage = ""
+    active_app = ""
+    all_done = False
+
+    for raw in lines:
+        line = strip_ansi(raw).strip()
+        if not line:
+            continue
+        rm = FLATPAK_ROW_RE.match(line)
+        if rm:
+            idx_to_app[rm.group(1)] = (rm.group(2), rm.group(3))
+            continue
+        pm = FLATPAK_PROG_RE.search(line)
+        if pm:
+            idx, _, pct_str = pm.group(1), pm.group(2), pm.group(3)
+            pct = int(pct_str)
+            app_id = idx_to_app.get(idx, ("", ""))[0]
+            if app_id:
+                if pct >= 100 and app_id not in completed_ids:
+                    completed_ids.append(app_id)
+                elif pct < 100:
+                    active_stage = f"Updating {app_id} ({pct}%)…"
+                    active_app = app_id
+            continue
+        if line == "Updates complete.":
+            all_done = True
+
+    if all_done:
+        for idx in sorted(idx_to_app, key=lambda k: int(k)):
+            app_id = idx_to_app[idx][0]
+            if app_id not in completed_ids:
+                completed_ids.append(app_id)
+        active_stage = ""
+        active_app = ""
+
+    return idx_to_app, completed_ids, active_stage, active_app
 
 
 def cmd_live(offset_str="0", run_log=""):
@@ -466,6 +591,7 @@ def cmd_live(offset_str="0", run_log=""):
     last_line = ""
     pacman_finished_hook = False
 
+    has_pacman_events = False
     if offset >= 0 and os.path.exists(PACMAN_LOG):
         try:
             size = os.path.getsize(PACMAN_LOG)
@@ -483,6 +609,7 @@ def cmd_live(offset_str="0", run_log=""):
                 continue
             m = ALPM_PKG_RE.match(line)
             if m:
+                has_pacman_events = True
                 action, name, ver_info = m.group(2), m.group(3), m.group(4)
                 if " -> " in ver_info:
                     old_v, new_v = [v.strip() for v in ver_info.split(" -> ", 1)]
@@ -503,6 +630,7 @@ def cmd_live(offset_str="0", run_log=""):
                 continue
             hm = ALPM_HOOK_RE.match(line)
             if hm:
+                has_pacman_events = True
                 hook = hm.group(2)
                 if "snap-pac-pre" in hook:
                     stage = "Creating pre-update snapshot…"
@@ -519,6 +647,7 @@ def cmd_live(offset_str="0", run_log=""):
                 continue
             sm = PACMAN_STAGE_RE.match(line)
             if sm:
+                has_pacman_events = True
                 msg = sm.group(2)
                 stage = (
                     "Syncing package databases…"
@@ -531,8 +660,28 @@ def cmd_live(offset_str="0", run_log=""):
     if run_log and os.path.exists(run_log):
         try:
             with open(run_log, "r", encoding="utf-8", errors="replace") as fh:
-                tail = [strip_ansi(ln).strip() for ln in fh.readlines()[-20:]]
-                tail = [ln for ln in tail if ln]
+                all_lines = fh.readlines()
+            idx_to_app, fp_done, fp_stage, fp_app = parse_flatpak_live(all_lines)
+            for app_id in fp_done:
+                if app_id not in completed_map:
+                    completed.append(app_id)
+                    branch = ""
+                    for app, br in idx_to_app.values():
+                        if app == app_id:
+                            branch = br
+                            break
+                    completed_map[app_id] = {
+                        "name": app_id,
+                        "action": "upgraded",
+                        "old": f"branch {branch}" if branch else "installed",
+                        "new": "update",
+                    }
+            if fp_stage and not has_pacman_events:
+                stage = fp_stage
+                current = fp_app
+
+            tail = [strip_ansi(ln).strip() for ln in all_lines[-20:]]
+            tail = [ln for ln in tail if ln]
             if tail:
                 pm_last = tail[-1]
                 if not last_line or pacman_finished_hook:
@@ -546,7 +695,7 @@ def cmd_live(offset_str="0", run_log=""):
                         current = pkg
                 elif "retrieving packages" in low or "downloading" in low:
                     stage = "Downloading packages…"
-                elif "flatpak" in low and (pacman_finished_hook or not completed):
+                elif "flatpak" in low and (pacman_finished_hook or not has_pacman_events):
                     stage = "Updating Flatpak apps…"
         except OSError:
             pass
@@ -554,7 +703,7 @@ def cmd_live(offset_str="0", run_log=""):
     worker = detect_active_worker()
     if worker:
         worker_stage, worker_pkg = worker
-        if worker_pkg or pacman_finished_hook or not completed:
+        if worker_pkg or pacman_finished_hook or not has_pacman_events or worker_stage.startswith(("Syncing ", "Downloading ")):
             stage = worker_stage
             if worker_pkg:
                 current = worker_pkg
