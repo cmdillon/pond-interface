@@ -41,7 +41,9 @@ hl.env("XDG_SESSION_DESKTOP", "Hyprland")
 -------------------
 
 hl.on("hyprland.start", function()
-    hl.exec_cmd("systemctl --user start hyprpolkitagent.service || /usr/lib/hyprpolkitagent/hyprpolkitagent")
+    -- Polkit authentication is handled natively by Pond's Quickshell Polkit.Window on WlrLayer.Overlay
+    -- (so password prompts appear directly over Settings/Updates without hiding them).
+    -- hl.exec_cmd("systemctl --user start hyprpolkitagent.service || /usr/lib/hyprpolkitagent/hyprpolkitagent")
     hl.exec_cmd(shellCmd)
 end)
 
@@ -141,11 +143,18 @@ hl.gesture({
 ---- FLOATING-BY-DEFAULT & RULES --------
 -----------------------------------------
 
--- Every window floats by default so multiple windows can overlap cleanly in the same zone.
+-- Every window floats centered at its natural size by default so multiple
+-- windows can overlap cleanly in the same zone when snapped.
 hl.window_rule({
     name  = "pond-default-float",
     match = { class = ".*" },
     float = true,
+})
+
+hl.window_rule({
+    name   = "pond-default-center",
+    match  = { class = ".+" },
+    center = true,
 })
 
 hl.window_rule({
@@ -231,6 +240,7 @@ hl.layer_rule({
 -- Applications & Pond Shell
 hl.bind(mainMod .. " + Return", hl.dsp.exec_cmd("kitty"))
 hl.bind(mainMod .. " + E",      hl.dsp.exec_cmd("nautilus"))
+hl.bind(mainMod .. " + I",      hl.dsp.exec_cmd("gtk-launch $(xdg-settings get default-web-browser)"))
 hl.bind(mainMod .. " + Space",  hl.dsp.exec_cmd("/usr/bin/vicinae toggle"))
 hl.bind(mainMod .. " + V",      hl.dsp.exec_cmd("/usr/bin/vicinae vicinae://launch/clipboard/history?toggle=true"))
 hl.bind(mainMod .. " + B",         hl.dsp.exec_cmd(shellCmd .. " ipc call sidebar toggle"))

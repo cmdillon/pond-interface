@@ -16,9 +16,9 @@ Singleton {
   property string targetOutputName: ""
   property string targetWindowAddress: ""
   property int gap: 10
-  // Auto-snap mode for newly opened floating windows: "empty-first" | "cursor" | "off"
-  property string autoSnapMode: "empty-first"
-  readonly property var validAutoSnapModes: ["empty-first", "cursor", "off"]
+  // Auto-snap mode for newly opened floating windows: "off" | "empty-first" | "cursor"
+  property string autoSnapMode: "off"
+  readonly property var validAutoSnapModes: ["off", "empty-first", "cursor"]
 
   function autoSnapLabel() {
     if (autoSnapMode === "empty-first") return "Auto: Smart";
