@@ -23,27 +23,63 @@ ShellRoot {
   property bool sidebarPinned: false
   property bool sidebarEdgeReveal: true
 
+  function saveSidebarConfig() {
+    sidebarConfigFile.setText(JSON.stringify({
+      pinned: sidebarPinned,
+      expanded: expanded,
+      edgeReveal: sidebarEdgeReveal
+    }, null, 2) + "\n");
+  }
+
+  function applySidebarConfig(raw) {
+    if (!raw || !raw.trim()) return;
+    try {
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object") return;
+      if (typeof parsed.pinned === "boolean")
+        root.sidebarPinned = parsed.pinned;
+      if (typeof parsed.expanded === "boolean")
+        root.expanded = parsed.expanded;
+      if (typeof parsed.edgeReveal === "boolean")
+        root.sidebarEdgeReveal = parsed.edgeReveal;
+    } catch (e) {
+      console.warn("pond sidebar: invalid sidebar.json:", e);
+    }
+  }
+
+  function setSidebarPinned(pinned) {
+    const next = !!pinned;
+    if (sidebarPinned === next) return;
+    sidebarPinned = next;
+    saveSidebarConfig();
+  }
+
+  function setSidebarExpanded(nextExpanded) {
+    const next = !!nextExpanded;
+    if (expanded === next) return;
+    expanded = next;
+    saveSidebarConfig();
+  }
+
   function setEdgeReveal(enabled) {
-    sidebarEdgeReveal = !!enabled;
-    sidebarConfigFile.setText(JSON.stringify({ edgeReveal: sidebarEdgeReveal }, null, 2) + "\n");
+    const next = !!enabled;
+    if (sidebarEdgeReveal === next) return;
+    sidebarEdgeReveal = next;
+    saveSidebarConfig();
   }
 
   FileView {
     id: sidebarConfigFile
     path: StandardPaths.writableLocation(StandardPaths.ConfigLocation) + "/pond-interface/sidebar.json"
+    blockLoading: true
+    atomicWrites: true
     watchChanges: true
     printErrors: false
     onFileChanged: reload()
-    onLoaded: {
-      try {
-        const parsed = JSON.parse(text());
-        if (typeof parsed.edgeReveal === "boolean")
-          root.sidebarEdgeReveal = parsed.edgeReveal;
-      } catch (e) {
-        console.warn("pond sidebar: invalid sidebar.json:", e);
-      }
-    }
+    onLoaded: root.applySidebarConfig(text())
   }
+
+  Component.onCompleted: applySidebarConfig(sidebarConfigFile.text())
 
   Shortcuts {}
 
@@ -99,10 +135,10 @@ ShellRoot {
 
   IpcHandler {
     target: "sidebar"
-    function toggle() { root.sidebarPinned = !root.sidebarPinned; }
-    function show() { root.sidebarPinned = true; }
-    function hide() { root.sidebarPinned = false; }
-    function toggleExpanded() { root.expanded = !root.expanded; }
+    function toggle() { root.setSidebarPinned(!root.sidebarPinned); }
+    function show() { root.setSidebarPinned(true); }
+    function hide() { root.setSidebarPinned(false); }
+    function toggleExpanded() { root.setSidebarExpanded(!root.expanded); }
     function toggleEdgeReveal() { root.setEdgeReveal(!root.sidebarEdgeReveal); }
     function setEdgeReveal(enabled: bool) { root.setEdgeReveal(enabled); }
   }
@@ -147,7 +183,7 @@ ShellRoot {
         expanded: root.expanded
         pinned: root.sidebarPinned
         edgeReveal: root.sidebarEdgeReveal
-        onToggleRequested: root.expanded = !root.expanded
+        onToggleRequested: root.setSidebarExpanded(!root.expanded)
       }
       Notifications.ToastWindow { id: toast; bar: sidebar }
       Notifications.CenterWindow { bar: sidebar }
