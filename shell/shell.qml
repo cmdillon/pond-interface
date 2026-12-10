@@ -10,6 +10,7 @@ import "settings" as Settings
 import "settings/appearance" as Appearance
 import "settings/system" as System
 import "notifications" as Notifications
+import "polkit" as Polkit
 import "zones" as Zones
 import "overview" as Overview
 import "capture" as Capture
@@ -132,6 +133,7 @@ ShellRoot {
         imageSource: Appearance.State.wallpaperUrl
       }
       Settings.Window { menuScreen: modelData }
+      Polkit.Window { menuScreen: modelData }
     }
   }
 

@@ -28,6 +28,11 @@ Settings.Modal {
       ? (Updates.State.packages || [])
       : ((isUpdating || isComplete || isRestart) ? (Updates.State.lastRunPackages || []) : [])
   readonly property bool showFooter: tab === "pending" && (totalCount > 0 || isUpdating || isRestart)
+  readonly property bool showErrorBanner: !isUpdating && Updates.State.errorMessage !== ""
+  readonly property bool showStatusBanner: isUpdating || isRestart || isComplete || Updates.State.rebootRequired
+  readonly property bool showFilterChips: availableSources.length > 2
+  readonly property bool showPinnedSubHeader: tab === "pending"
+      && (showErrorBanner || showStatusBanner || showFilterChips)
   readonly property var filteredPackages: {
     const list = displayPackages;
     if (sourceFilter === "All") return list;
@@ -175,13 +180,13 @@ Settings.Modal {
       anchors.topMargin: visible ? 12 : 0
       width: parent.width
       spacing: 10
-      visible: root.tab === "pending" && (errorBanner.visible || statusBanner.visible || filterFlow.visible)
+      visible: root.showPinnedSubHeader
 
       // Error Banner (shown when pm -u exits non-zero)
       Rectangle {
         id: errorBanner
         width: parent.width
-        visible: !root.isUpdating && Updates.State.errorMessage !== ""
+        visible: root.showErrorBanner
         height: errCol.implicitHeight + 22
         radius: 14
         color: Qt.alpha("#fe6146", 0.12)
@@ -247,7 +252,7 @@ Settings.Modal {
       Rectangle {
         id: statusBanner
         width: parent.width
-        visible: root.isUpdating || root.isRestart || root.isComplete || Updates.State.rebootRequired
+        visible: root.showStatusBanner
         height: bannerCol.implicitHeight + 24
         radius: 14
         color: root.isComplete || root.isRestart
@@ -360,7 +365,7 @@ Settings.Modal {
         id: filterFlow
         width: parent.width
         spacing: 6
-        visible: root.availableSources.length > 2
+        visible: root.showFilterChips
 
         Repeater {
           model: root.availableSources
@@ -409,7 +414,7 @@ Settings.Modal {
     // Middle Scrollable Viewport (fixed modal height, zero jumping)
     Item {
       id: scrollRegion
-      anchors.top: pinnedSubHeader.visible ? pinnedSubHeader.bottom : topBar.bottom
+      anchors.top: root.showPinnedSubHeader ? pinnedSubHeader.bottom : topBar.bottom
       anchors.topMargin: 12
       anchors.bottom: root.showFooter ? footerBar.top : parent.bottom
       anchors.bottomMargin: root.showFooter ? 12 : 20
@@ -501,7 +506,7 @@ Settings.Modal {
                   readonly property bool done: root.showingCompletedRun || Updates.State.isCompleted(modelData.name)
                   readonly property bool current: root.isUpdating && !done && Updates.State.liveCurrent === modelData.name
 
-                  width: parent.width
+                  width: parent ? parent.width : 0
                   height: 54
                   radius: 12
                   color: current
@@ -651,7 +656,7 @@ Settings.Modal {
                 required property int index
                 readonly property bool expanded: root.expandedSessionId === modelData.id
 
-                width: parent.width
+                width: parent ? parent.width : 0
                 height: sessionCol.implicitHeight + 24
                 radius: 14
                 color: Shell.PanelStyle.controlFill
@@ -774,7 +779,7 @@ Settings.Modal {
                         id: hPkg
                         required property var modelData
                         required property int index
-                        width: parent.width
+                        width: parent ? parent.width : 0
                         height: 22
 
                         Text {

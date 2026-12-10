@@ -15,8 +15,10 @@ Singleton {
   property int keyboardLayoutIndex: 0
   signal keyboardLayoutSwitched
   signal windowOpened(string address, string workspaceName, string appClass, string title)
+  signal systemDialogOpened(string address, string appClass, string title)
   signal windowsUpdated
   property bool overviewOpen: false
+  property bool systemDialogOpen: false
   property var dragOrigin: null
   property bool _workspaceLauncherOpen: false
   property var _windows: ({})
@@ -31,6 +33,9 @@ Singleton {
   property var _idToAddr: ({})
   property int _nextWinId: 1
   property var _slotOrder: ({})
+  property var _systemDialogAddrs: ({})
+  property int _dialogEventSeq: 0
+  property int _snapshotDialogSeq: 0
   property bool _refreshPending: false
   property bool _hasSnapshot: false
   property int _lastFocusedWorkspaceId: -1
@@ -89,15 +94,33 @@ Singleton {
       refreshDebounce.restart();
   }
 
-  function focusWindow(id) {
-    const addr = _addressForId(id);
-    if (!addr) return;
-    const sel = _luaString("address:" + addr);
-    // Focus and raise to top so clicking a stacked window in the Minimap works as visual Alt+Tab.
+  function _normalizeAddress(rawAddr) {
+    const trimmed = String(rawAddr || "").trim();
+    if (!trimmed) return "";
+    return trimmed.startsWith("0x") ? trimmed : ("0x" + trimmed);
+  }
+
+  function _isSystemDialogClass(cls) {
+    return /^(hyprpolkitagent|.*pol(icy)?kit.*|pinentry.*|gcr-prompter|.*ssh-askpass|xdg-desktop-portal.*)$/i.test(
+      String(cls || "").trim()
+    );
+  }
+
+  function focusAddress(addr) {
+    const normalized = _normalizeAddress(addr);
+    if (!normalized) return;
+    const sel = _luaString("address:" + normalized);
     evalHypr(
       "hl.dispatch(hl.dsp.focus({ window = " + sel + " })); "
       + "hl.dispatch(hl.dsp.window.alter_zorder({ mode = \"top\", window = " + sel + " }))"
     );
+  }
+
+  function focusWindow(id) {
+    const addr = _addressForId(id);
+    if (!addr) return;
+    // Focus and raise to top so clicking a stacked window in the Minimap works as visual Alt+Tab.
+    focusAddress(addr);
   }
 
   function focusWorkspace(id) {
@@ -313,9 +336,26 @@ Singleton {
       const wsName = (parts[1] || "").trim();
       const cls = (parts[2] || "").trim();
       const title = parts.slice(3).join(",");
-      if (rawAddr) {
-        const addr = rawAddr.startsWith("0x") ? rawAddr : ("0x" + rawAddr);
+      const addr = _normalizeAddress(rawAddr);
+      if (addr) {
+        if (_isSystemDialogClass(cls)) {
+          _systemDialogAddrs[addr] = true;
+          _dialogEventSeq += 1;
+          systemDialogOpen = true;
+          systemDialogOpened(addr, cls, title);
+        }
         windowOpened(addr, wsName, cls, title);
+      }
+      refresh();
+      return;
+    }
+
+    if (eventName === "closewindow") {
+      const addr = _normalizeAddress(payload);
+      if (addr && _systemDialogAddrs[addr]) {
+        delete _systemDialogAddrs[addr];
+        _dialogEventSeq += 1;
+        systemDialogOpen = Object.keys(_systemDialogAddrs).length > 0;
       }
       refresh();
       return;
@@ -360,6 +400,7 @@ Singleton {
       return;
     }
     _refreshPending = false;
+    _snapshotDialogSeq = _dialogEventSeq;
     snapshotProc.running = true;
   }
 
@@ -453,16 +494,20 @@ Singleton {
     // Map live windows (skip hidden/unmapped and special workspaces with id < 1)
     const activeAddr = activeClient ? String(activeClient.address) : "";
     const liveAddrs = {};
+    const liveSystemDialogs = {};
     const wins = {};
     const wsActiveWin = {};
     const wsBestFocusRank = {};
 
     for (const c of clientList) {
       if (!c.mapped || c.hidden) continue;
+      const addr = _normalizeAddress(c.address);
+      if (!addr || addr === "0x0") continue;
+      const cls = String(c.class || c.initialClass || "");
+      if (_isSystemDialogClass(cls))
+        liveSystemDialogs[addr] = true;
       const wsId = c.workspace ? Number(c.workspace.id) : -1;
       if (!(wsId > 0)) continue;
-      const addr = String(c.address || "");
-      if (!addr || addr === "0x0") continue;
       const id = _idForAddress(addr);
       liveAddrs[addr] = true;
       const isFocused = addr === activeAddr;
@@ -484,7 +529,7 @@ Singleton {
         height: Number(sz[1] || 0),
         focusHistoryId: focusRank,
         layout: null,
-        appId: String(c.class || c.initialClass || ""),
+        appId: cls,
         title: String(c.title || "")
       };
 
@@ -492,6 +537,11 @@ Singleton {
         wsBestFocusRank[wsId] = isFocused ? -1 : focusRank;
         wsActiveWin[wsId] = id;
       }
+    }
+
+    if (_snapshotDialogSeq === _dialogEventSeq) {
+      _systemDialogAddrs = liveSystemDialogs;
+      systemDialogOpen = Object.keys(liveSystemDialogs).length > 0;
     }
 
     // Prune closed window address mappings and agent states

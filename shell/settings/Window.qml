@@ -9,6 +9,7 @@ import "information" as Information
 import "manual" as Manual
 import "system" as System
 import "../battery" as Battery
+import "../polkit" as Polkit
 import "../updates" as Updates
 import Quickshell
 import Quickshell.Wayland
@@ -28,6 +29,9 @@ PanelWindow {
       && Settings.State.outputName === (menuScreen ? menuScreen.name : "")
   readonly property bool cardsOpen: targetOpen && Settings.State.page === ""
   readonly property bool modalOpen: targetOpen && Settings.State.page !== ""
+  readonly property bool blockedByExternalDialog: Appearance.State.pickingWallpaper
+      || Shell.NiriMsg.systemDialogOpen
+  property string pendingDialogAddress: ""
 
   readonly property var primaryButtons: [
     {
@@ -86,11 +90,18 @@ PanelWindow {
   ]
 
   screen: menuScreen
-  visible: presented && !Appearance.State.pickingWallpaper
+  visible: presented && !blockedByExternalDialog
   color: "transparent"
   BackgroundEffect.blurRegion: Shell.Theme.translucent ? cardBlur : null
   onWidthChanged: cardBlur.changed()
   onHeightChanged: cardBlur.changed()
+  onVisibleChanged: {
+    if (visible) {
+      cardBlur.changed();
+      if (modalOpen && modal.item)
+        Qt.callLater(() => { if (root.visible && root.modalOpen && modal.item) modal.item.forceActiveFocus(); });
+    }
+  }
   Region {
     id: cardBlur
     regions: Array.from(composition.children).concat(profileSelector, tray, modal.item)
@@ -104,18 +115,19 @@ PanelWindow {
     bottom: true
   }
 
-  WlrLayershell.layer: WlrLayer.Overlay
+  // Stay below WlrLayer.Overlay so Pond's Polkit modal, notifications, battery alerts, and OSDs always render above Settings.
+  WlrLayershell.layer: WlrLayer.Top
   WlrLayershell.namespace: "pond-settings-"
       + (screen ? screen.name : "unknown")
-  WlrLayershell.keyboardFocus: root.targetOpen
+  WlrLayershell.keyboardFocus: visible && root.targetOpen && !Polkit.State.active
       ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
   WlrLayershell.exclusionMode: ExclusionMode.Ignore
 
   mask: Region {
     x: 0
     y: 0
-    width: root.presented ? root.width : 0
-    height: root.presented ? root.height : 0
+    width: root.visible ? root.width : 0
+    height: root.visible ? root.height : 0
   }
 
   onTargetOpenChanged: {
@@ -130,6 +142,31 @@ PanelWindow {
     function onPageChanged() {
       // Retain the outgoing page until its exit transition finishes.
       if (Settings.State.page !== "") root.displayedPage = Settings.State.page;
+    }
+  }
+  Connections {
+    target: Polkit.State
+    function onActiveChanged() {
+      if (!Polkit.State.active && root.visible && root.modalOpen && modal.item)
+        Qt.callLater(() => { if (root.visible && root.modalOpen && modal.item) modal.item.forceActiveFocus(); });
+    }
+  }
+  Connections {
+    target: Shell.NiriMsg
+    function onSystemDialogOpened(address) {
+      if (!root.presented) return;
+      root.pendingDialogAddress = address;
+      dialogFocusTimer.restart();
+    }
+  }
+  Timer {
+    id: dialogFocusTimer
+    interval: 40
+    onTriggered: {
+      const addr = root.pendingDialogAddress;
+      root.pendingDialogAddress = "";
+      if (addr && Shell.NiriMsg.systemDialogOpen)
+        Shell.NiriMsg.focusAddress(addr);
     }
   }
 

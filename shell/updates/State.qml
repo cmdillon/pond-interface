@@ -3,7 +3,9 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import "../installs" as Installs
+import "../polkit" as Polkit
 import "../settings" as Settings
+import ".." as Shell
 
 Singleton {
   id: root
@@ -31,6 +33,8 @@ Singleton {
   property string liveLastLine: ""
   property string errorMessage: ""
   property int logOffset: -1
+  property bool _startingRun: false
+  readonly property bool authPromptActive: Polkit.State.active || Shell.NiriMsg.systemDialogOpen
 
   signal tabRequested(string tab)
 
@@ -87,6 +91,13 @@ Singleton {
     liveCompleted = [];
     liveCompletedCount = 0;
     liveLastLine = "";
+    logOffset = -1;
+    _startingRun = true;
+    status = "updating";
+    Installs.State.update("system-update", "Updating", "installing", -1, liveStage);
+    statusFile.setText("updating\n");
+    startGuardTimer.restart();
+    initialLiveTimer.restart();
     if (!keepModalOpen) Settings.State.close();
     Quickshell.execDetached([
       "sh", "-c",
@@ -177,7 +188,9 @@ Singleton {
       onStreamFinished: {
         try {
           const data = JSON.parse(text);
-          root.liveStage = data.stage || "Updating…";
+          root.liveStage = root.authPromptActive
+              ? "Waiting for authentication…"
+              : (data.stage || "Updating…");
           root.liveCurrent = data.current || "";
           root.liveCompleted = data.completed || [];
           root.liveCompletedCount = data.completedCount || 0;
@@ -188,15 +201,19 @@ Singleton {
                 name: d.name, old: d.old || "", new: d.new || "", source: "Arch", reboot: false
               }));
             }
-            const total = root.liveDisplayTotal;
-            const pct = total > 0 ? Math.min(99, Math.round((root.liveCompletedCount / total) * 100)) : -1;
-            const prefix = total > 0 && root.liveCompletedCount > 0
-                ? root.liveCompletedCount + "/" + total + " · "
-                : "";
-            const label = root.liveCurrent
-                ? prefix + root.liveCurrent
-                : (prefix ? "Updating " + root.liveCompletedCount + "/" + total : "Updating");
-            Installs.State.update("system-update", label, "installing", pct, root.liveStage);
+            if (root.authPromptActive) {
+              Installs.State.update("system-update", "Authentication needed", "installing", -1, root.liveStage);
+            } else {
+              const total = root.liveDisplayTotal;
+              const pct = total > 0 ? Math.min(99, Math.round((root.liveCompletedCount / total) * 100)) : -1;
+              const prefix = total > 0 && root.liveCompletedCount > 0
+                  ? root.liveCompletedCount + "/" + total + " · "
+                  : "";
+              const label = root.liveCurrent
+                  ? prefix + root.liveCurrent
+                  : (prefix ? "Updating " + root.liveCompletedCount + "/" + total : "Updating");
+              Installs.State.update("system-update", label, "installing", pct, root.liveStage);
+            }
           }
         } catch (e) {
           console.warn("Updates: could not parse live progress", e);
@@ -223,12 +240,46 @@ Singleton {
     }
   }
 
+  onAuthPromptActiveChanged: {
+    if (root.status !== "updating") return;
+    if (root.authPromptActive) {
+      root.liveStage = "Waiting for authentication…";
+      Installs.State.update("system-update", "Authentication needed", "installing", -1, root.liveStage);
+    } else {
+      root.pollLive();
+    }
+  }
+
   Timer {
+    id: startGuardTimer
+    interval: 1500
+    onTriggered: {
+      root._startingRun = false;
+      if (root.status === "updating") statusFile.reload();
+    }
+  }
+
+  Timer {
+    id: initialLiveTimer
+    interval: 250
+    onTriggered: {
+      if (root.status !== "updating") return;
+      offsetFile.reload();
+      root.pollLive();
+    }
+  }
+
+  Timer {
+    id: liveTimer
     interval: 1000
     running: root.status === "updating"
     repeat: true
     triggeredOnStart: false
-    onTriggered: root.pollLive()
+    onTriggered: {
+      if (!root._startingRun) statusFile.reload();
+      if (root.logOffset < 0) offsetFile.reload();
+      root.pollLive();
+    }
   }
 
   Timer {
@@ -240,6 +291,7 @@ Singleton {
   FileView {
     id: offsetFile
     path: root.offsetPath
+    preload: true
     watchChanges: true
     printErrors: false
     onFileChanged: reload()
@@ -255,6 +307,7 @@ Singleton {
   FileView {
     id: statusFile
     path: Quickshell.env("XDG_RUNTIME_DIR") + "/pond-update"
+    preload: true
     watchChanges: true
     printErrors: false
     onFileChanged: reload()
@@ -262,11 +315,16 @@ Singleton {
       const result = text().trim();
       const wasUpdating = root.status === "updating";
       if (result === "updating") {
+        root._startingRun = false;
         offsetFile.reload();
         if (root.packages.length > 0 && root.lastRunPackages.length === 0)
           root.lastRunPackages = root.packages.slice();
         root.status = "updating";
-        Installs.State.update("system-update", "Updating", "installing", -1, "");
+        if (!wasUpdating)
+          Installs.State.update("system-update", "Updating", "installing", -1, root.liveStage);
+      } else if (root._startingRun) {
+        // Ignore stale status left over from a previous run until the new run writes "updating".
+        return;
       } else if (result === "restart") {
         root.status = "restart";
         if (wasUpdating) {
@@ -295,6 +353,7 @@ Singleton {
   FileView {
     id: afterFile
     path: statusFile.path + ".after"
+    preload: true
     printErrors: false
     onLoaded: root.pending = text().trim()
   }
