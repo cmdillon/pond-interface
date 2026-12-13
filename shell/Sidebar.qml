@@ -7,6 +7,7 @@ import "settings" as Settings
 import "wifi" as Wifi
 import "calendar" as Calendar
 import "media" as Media
+import "monitor" as Monitor
 import "minimap" as Minimap
 import "notifications" as Notifications
 import "installs" as Installs
@@ -68,10 +69,10 @@ PanelWindow {
   onRevealProgressChanged: cardBlur.changed()
 
   readonly property real panelX: Theme.sidebarOuterMargin + cardWidth + Theme.sidebarCardGap
-  readonly property bool panelOpen: wifiPanel.opened || audioPanel.opened || bluetoothPanel.opened
-  readonly property var activePanel: wifiPanel.opened ? wifiPanel : audioPanel.opened ? audioPanel : bluetoothPanel.opened ? bluetoothPanel : null
+  readonly property bool panelOpen: activePanel !== null
+  readonly property var activePanel: Object.values(panels).find(panel => panel.opened) ?? null
   property string pendingPanel: ""
-  readonly property var panels: ({wifi: wifiPanel, audio: audioPanel, bluetooth: bluetoothPanel})
+  readonly property var panels: ({wifi: wifiPanel, audio: audioPanel, bluetooth: bluetoothPanel, monitor: monitorPanel})
 
   function dismissPanels() {
     panelSwitchDelay.stop();
@@ -124,6 +125,16 @@ PanelWindow {
     function onPanelOpenChanged() { if (Notifications.State.panelOpen) root.popup = ""; }
   }
   Connections {
+    target: Monitor.State
+    function onCommand(action) {
+      if (action === "close") {
+        if (root.pendingPanel === "monitor") root.dismissPanels();
+        else monitorPanel.closeAll();
+      } else if (Displays.sidebarFor(NiriMsg.focusedOutputName) === root.screen.name)
+        root.togglePanel("monitor");
+    }
+  }
+  Connections {
     target: Bluetooth.State
     function onPanelCommand(command, outputName) {
       if (Displays.sidebarFor(outputName) !== root.screen.name) return;
@@ -161,18 +172,19 @@ PanelWindow {
   onHeightChanged: cardBlur.changed()
   Region {
     id: cardBlur
-    regions: [timeCard.blurRegion, workspacesCard.blurRegion, mediaCard.blurRegion,
+    regions: [timeCard.blurRegion, workspacesCard.blurRegion, monitorCard.blurRegion, mediaCard.blurRegion,
       notificationCard.blurRegion, installsCard.blurRegion, controls.blurRegion,
-      wifiPanel.blurRegion, audioPanel.blurRegion, bluetoothPanel.blurRegion]
+      wifiPanel.blurRegion, audioPanel.blurRegion, bluetoothPanel.blurRegion, monitorPanel.blurRegion]
   }
-  // Keep compositor resizes out of the card animation; only the input area shrinks.
-  implicitWidth: Math.ceil(Math.max(Theme.sidebarOuterMargin + Theme.sidebarCardExpandedWidth + Theme.sidebarFadeWidth,
-      wifiPanel.visible ? panelX + wifiPanel.width + 67 : 0,
-      audioPanel.visible ? panelX + audioPanel.width + 67 : 0,
-      bluetoothPanel.visible ? panelX + bluetoothPanel.width + 67 : 0))
+  // Resizing the layer animates the entire sidebar in Hyprland. Reserve the
+  // panel space up front and only extend the input mask when a panel opens.
+  implicitWidth: Math.ceil(Theme.sidebarOuterMargin + Theme.sidebarCardExpandedWidth
+      + Theme.sidebarCardGap + Math.max(monitorPanel.width + 8,
+          wifiPanel.width + 67, audioPanel.width + 67, bluetoothPanel.width + 67))
   mask: Region {
     width: root.revealed || root.revealProgress > 0.05
-        ? (root.panelOpen ? root.implicitWidth : Math.ceil(Theme.sidebarOuterMargin + Math.max(root.cardWidth,
+        ? (root.activePanel ? Math.ceil(root.panelX + root.activePanel.width + (root.activePanel === monitorPanel ? 8 : 67))
+            : Math.ceil(Theme.sidebarOuterMargin + Math.max(root.cardWidth,
             workspacesCard.width, mediaCard.width, controls.width) + 8))
         : (root.edgeReveal ? 4 : 0)
     height: root.revealed || root.revealProgress > 0.05 || root.edgeReveal ? root.height : 0
@@ -221,14 +233,23 @@ PanelWindow {
       id: workspacesCard
       screen: root.screen
       collapseProgress: root.collapseProgress
-      maximumHeight: Math.max(64,
+      readonly property real available:
           bottomStack.y - Theme.sidebarCardGap - mainStack.y
           - timeCard.height - mediaCard.height - notificationCard.height - installsCard.height
           - (keyboardFeedback.visible ? keyboardFeedback.height + Theme.sidebarCardGap : 0)
-          - Theme.sidebarCardGap * (2 + (mediaCard.visible ? 1 : 0) + (installsCard.visible ? 1 : 0)))
+          - Theme.sidebarCardGap * (2 + (mediaCard.visible ? 1 : 0) + (installsCard.visible ? 1 : 0))
+      maximumHeight: Math.max(64, available - monitorCard.height - Theme.sidebarCardGap)
       onFocusRequested: workspaceId => NiriMsg.focusWorkspace(workspaceId)
       onWindowRequested: windowId => NiriMsg.focusWindow(windowId)
       onAddRequested: workspaceId => NiriMsg.openLauncher(workspaceId)
+    }
+
+    Monitor.SidebarCard {
+      id: monitorCard
+      width: root.cardWidth
+      opened: monitorPanel.opened
+      compact: workspacesCard.available < 64 + fullHeight + Theme.sidebarCardGap
+      onClicked: root.togglePanel("monitor")
     }
 
     Media.Player {
@@ -269,6 +290,15 @@ PanelWindow {
       if (!panel.childAt(point.x, point.y))
         root.dismissPanels();
     }
+  }
+
+  Monitor.Panel {
+    id: monitorPanel
+    x: root.panelX
+    y: Math.round(Math.max(Theme.sidebarOuterMargin,
+        Math.min(root.height - height - Theme.sidebarOuterMargin,
+                 mainStack.y + monitorCard.y + (monitorCard.height - height) / 2)))
+    z: 80
   }
 
   Wifi.Panel {

@@ -87,6 +87,11 @@ QtObject {
   property color sidebarDivider: "#383838"
   property color sidebarWorkspaceActive: "#242424"
   property color sidebarControl: "#303030"
+  property color cpuGraph: "#C4B5FD"
+  property color gpuGraph: "#93C5FD"
+  property color nvidiaGraph: "#A3D977"
+  property color memoryBar: "#FCD68A"
+
   property color sidebarForeground: "#F8F9F9"
   property color sidebarInnerOutline: sidebarControl
   property color sidebarSliderTrack: sliderTrack
