@@ -149,6 +149,14 @@ ShellRoot {
     function open() { Settings.State.open("", "manual"); }
   }
 
+  signal powerRequested(string command)
+  IpcHandler {
+    target: "power"
+    function open() { root.powerRequested("open"); }
+    function toggle() { root.powerRequested("toggle"); }
+    function close() { root.powerRequested("close"); }
+  }
+
   IpcHandler {
     target: "settings"
     function toggle() { Settings.State.toggle(); }
@@ -186,6 +194,10 @@ ShellRoot {
         pinned: root.sidebarPinned
         edgeReveal: root.sidebarEdgeReveal
         onToggleRequested: root.setSidebarExpanded(!root.expanded)
+      }
+      Connections {
+        target: root
+        function onPowerRequested(command) { sidebar.requestPower(command); }
       }
       Notifications.ToastWindow { id: toast; bar: sidebar }
       Notifications.CenterWindow { bar: sidebar }

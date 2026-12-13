@@ -5,6 +5,13 @@ Rectangle {
   property real textOpacity: 0.8
   property bool interactive: true
   signal clicked
+  border.width: activeFocus ? 1 : 0
+  border.color: PanelStyle.accent
+  Keys.onReturnPressed: event => { if (!event.isAutoRepeat && interactive) clicked(); }
+  Keys.onSpacePressed: event => { if (!event.isAutoRepeat && interactive) clicked(); }
+  Accessible.role: Accessible.Button
+  Accessible.name: text
+  Accessible.onPressAction: if (interactive && enabled) clicked()
   implicitWidth: 146
   implicitHeight: 40
   radius: 10

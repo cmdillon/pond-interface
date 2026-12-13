@@ -25,7 +25,7 @@ PanelWindow {
   WlrLayershell.layer: WlrLayer.Top
   WlrLayershell.namespace: "pond-controls-dismiss-"
       + (screen ? screen.name : "unknown")
-  WlrLayershell.keyboardFocus: WlrKeyboardFocus.OnDemand
+  WlrLayershell.keyboardFocus: bar.panels.power.opened ? WlrKeyboardFocus.None : WlrKeyboardFocus.OnDemand
   WlrLayershell.exclusionMode: ExclusionMode.Ignore
 
   mask: Region {

@@ -375,6 +375,7 @@ hl.bind(mainMod .. " + ALT + R",   hl.dsp.exec_cmd(screenrecordCmd .. " toggle-s
 hl.bind(mainMod .. " + SHIFT + C", hl.dsp.exec_cmd(screenshotCmd .. " color"))
 
 -- Session / Power
+hl.bind(mainMod .. " + X", hl.dsp.exec_cmd(shellCmd .. " ipc call power toggle"))
 hl.bind("CTRL + ALT + Delete", hl.dsp.exit())
 hl.bind(mainMod .. " + SHIFT + P", hl.dsp.dpms("off"))
 

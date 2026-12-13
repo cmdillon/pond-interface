@@ -5,6 +5,7 @@ import "audio" as Audio
 import "awake" as Awake
 import "bluetooth" as Bluetooth
 import "settings" as Settings
+import "polkit" as Polkit
 import "wifi" as Wifi
 import "calendar" as Calendar
 import "media" as Media
@@ -73,7 +74,7 @@ PanelWindow {
   readonly property bool panelOpen: activePanel !== null
   readonly property var activePanel: Object.values(panels).find(panel => panel.opened) ?? null
   property string pendingPanel: ""
-  readonly property var panels: ({wifi: wifiPanel, awake: awakePanel, audio: audioPanel, bluetooth: bluetoothPanel, monitor: monitorPanel})
+  readonly property var panels: ({power: powerPanel, wifi: wifiPanel, awake: awakePanel, audio: audioPanel, bluetooth: bluetoothPanel, monitor: monitorPanel})
 
   function dismissPanels() {
     panelSwitchDelay.stop();
@@ -95,6 +96,15 @@ PanelWindow {
       pendingPanel = name;
       panelSwitchDelay.restart();
     } else panel.open();
+  }
+
+  function requestPower(command) {
+    if (command === "close" || Displays.sidebarFor(NiriMsg.focusedOutputName) !== screen.name) {
+      if (pendingPanel === "power") dismissPanels();
+      else powerPanel.closeAll();
+    } else if (command === "toggle" || !powerPanel.opened) {
+      togglePanel("power");
+    }
   }
 
   function togglePopup(name) {
@@ -175,13 +185,13 @@ PanelWindow {
     id: cardBlur
     regions: [timeCard.blurRegion, workspaceMap.blurRegion, workspacesCard.blurRegion, monitorCard.blurRegion, mediaCard.blurRegion,
       notificationCard.blurRegion, installsCard.blurRegion, controls.blurRegion,
-      wifiPanel.blurRegion, awakePanel.blurRegion, audioPanel.blurRegion, bluetoothPanel.blurRegion, monitorPanel.blurRegion]
+      powerPanel.blurRegion, wifiPanel.blurRegion, awakePanel.blurRegion, audioPanel.blurRegion, bluetoothPanel.blurRegion, monitorPanel.blurRegion]
   }
   // Resizing the layer animates the entire sidebar in Hyprland. Reserve the
   // panel space up front and only extend the input mask when a panel opens.
   implicitWidth: Math.ceil(Theme.sidebarOuterMargin + Theme.sidebarCardExpandedWidth
       + Theme.sidebarCardGap + Math.max(monitorPanel.width + 8,
-          wifiPanel.width + 67, awakePanel.width + 67, audioPanel.width + 67, bluetoothPanel.width + 67))
+          powerPanel.width + 67, wifiPanel.width + 67, awakePanel.width + 67, audioPanel.width + 67, bluetoothPanel.width + 67))
   mask: Region {
     width: root.revealed || root.revealProgress > 0.05
         ? (root.activePanel ? Math.ceil(root.panelX + root.activePanel.width + (root.activePanel === monitorPanel ? 8 : 67))
@@ -208,7 +218,7 @@ PanelWindow {
   anchors { left: true; top: true; bottom: true }
   WlrLayershell.layer: WlrLayer.Top
   WlrLayershell.namespace: "pond-sidebar"
-  WlrLayershell.keyboardFocus: workspacesCard.dragSession.active
+  WlrLayershell.keyboardFocus: workspacesCard.dragSession.active || (powerPanel.opened && !Polkit.State.active)
       ? WlrKeyboardFocus.Exclusive : panelOpen ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
   WlrLayershell.exclusionMode: ExclusionMode.Ignore
   exclusiveZone: 0
@@ -311,6 +321,13 @@ PanelWindow {
     z: 80
   }
 
+  PowerPanel {
+    id: powerPanel
+    x: root.panelX
+    anchors.bottom: parent.bottom
+    anchors.bottomMargin: Theme.sidebarOuterMargin
+  }
+
   Wifi.Panel {
     id: wifiPanel
     x: root.panelX
@@ -366,6 +383,8 @@ PanelWindow {
     BottomControls {
       id: controls
       collapseProgress: root.collapseProgress
+      powerOpen: powerPanel.opened
+      onPowerClicked: root.togglePanel("power")
       wifiOpen: wifiPanel.opened
       soundOpen: audioPanel.opened
       settingsOpen: Settings.State.opened && Settings.State.outputName === root.screen.name

@@ -16,8 +16,37 @@ Singleton {
   signal opening
   property string pendingSessionAction: ""
 
-  readonly property var sessionActions: [
-    "lock", "suspend", "reboot", "shutdown"
+  readonly property var sessionButtons: [
+    {
+      slot: 4, y: 0, action: "lock", name: "Lock screen",
+      source: Qt.resolvedUrl("../assets/lock.svg"),
+      iconWidth: 32, iconHeight: 32,
+      hover: "#FFE51D", control: "#632B0F", labelWidth: 170,
+      dot: false
+    },
+    {
+      slot: 5, y: 137, action: "suspend", name: "Sleep",
+      source: Qt.resolvedUrl("../assets/settings/sleep.svg"),
+      iconWidth: 32, iconHeight: 32,
+      hover: "#E99FFF", control: "#681D4F", labelWidth: 74,
+      dot: false
+    },
+    {
+      slot: 6, y: 274, action: "reboot", name: "Restart",
+      updatingName: "Restart after update", pendingName: "Restarting after update",
+      source: Qt.resolvedUrl("../assets/settings/restart.svg"),
+      iconWidth: 32, iconHeight: 32,
+      hover: "#CEF058", control: "#1B322D", labelWidth: 99,
+      dot: false
+    },
+    {
+      slot: 7, y: 411, action: "shutdown", name: "Power off",
+      updatingName: "Shutdown after update", pendingName: "Shutting down after update",
+      source: Qt.resolvedUrl("../assets/settings/power.svg"),
+      iconWidth: 32, iconHeight: 32,
+      hover: "#FE6146", control: "#632B0F", labelWidth: 127,
+      dot: true
+    }
   ]
   readonly property var pages: [
     "appearance", "wallpaper", "information", "manual", "updates", "display", "arrange", "system", "mouse", "keybinds", "password", "lock", "keyboard", "time", "timezone"
@@ -73,7 +102,7 @@ Singleton {
   }
 
   function requestSessionAction(action) {
-    if (sessionActions.indexOf(action) < 0)
+    if (!sessionButtons.some(button => button.action === action))
       return;
     pendingSessionAction = action;
     opened = false;
