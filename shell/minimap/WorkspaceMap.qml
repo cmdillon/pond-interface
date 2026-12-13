@@ -4,8 +4,7 @@ import QtQuick
 import ".." as Shell
 import "../WorkspaceGrid.js" as Grid
 
-// Fit nearby workspaces while keeping the four neighbors in view. The full
-// window list below stays available for jumps beyond the viewport.
+// Keep the active workspace at the center of both map sizes.
 Shell.Card {
   id: root
   required property real collapseProgress
@@ -14,26 +13,13 @@ Shell.Card {
 
   readonly property var spaces: Shell.NiriMsg.workspaces
   readonly property var active: spaces.find(w => w.output === outputName && w.isActive)
-  readonly property int cx: active ? Grid.column(active.id) : 0
-  readonly property int cy: active ? Grid.row(active.id) : 0
+  readonly property int centerX: active ? Grid.column(active.id) : 0
+  readonly property int centerY: active ? Grid.row(active.id) : 0
   readonly property var occupiedSpaces: spaces.filter(w => w.output === outputName
       && (w.hasWindows || w.isActive))
   readonly property bool compact: Shell.Theme.collapseWidth(collapseProgress) >= 1
   readonly property int columns: compact ? 3 : 9
-  readonly property int rows: !compact && occupiedSpaces.some(w => Math.abs(Grid.row(w.id) - cy) >= 2) ? 5 : 3
-  readonly property int centerX: compact ? cx : center(cx, 4, Grid.column)
-  readonly property int centerY: compact ? cy : center(cy, Math.floor(rows / 2), Grid.row)
-
-  function center(current, radius, coordinate) {
-    let first = current - 1, last = current + 1;
-    for (const ws of occupiedSpaces) {
-      first = Math.min(first, coordinate(ws.id));
-      last = Math.max(last, coordinate(ws.id));
-    }
-    if (last - first > radius * 2) return current;
-    return Math.round((first + last) / 2);
-  }
-
+  readonly property int rows: !compact && occupiedSpaces.some(w => Math.abs(Grid.row(w.id) - centerY) >= 2) ? 5 : 3
   readonly property int pitch: compact ? 14 : 16
   height: !active ? 0 : compact ? width : rows * pitch + 8
   visible: height > 0
@@ -56,8 +42,7 @@ Shell.Card {
       width: root.pitch
       height: root.pitch
       visible: wsId > 0 && (!ws || ws.output === root.outputName)
-          && (root.compact || occupied
-              || Math.abs(root.centerX + dx - root.cx) + Math.abs(root.centerY + dy - root.cy) === 1)
+          && (root.compact || occupied || Math.abs(dx) + Math.abs(dy) === 1)
       hoverEnabled: true
       cursorShape: Qt.PointingHandCursor
       onClicked: root.selected(wsId)
