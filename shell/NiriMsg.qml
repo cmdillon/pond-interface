@@ -1,5 +1,6 @@
 pragma Singleton
 import QtQuick
+import "WorkspaceGrid.js" as Grid
 import Quickshell
 import Quickshell.Io
 import Pond.Screenshot as Screenshot
@@ -583,7 +584,7 @@ Singleton {
       const isFocused = isActive && monName === focusedMonName;
       list.push({
         id: wsId,
-        idx: wsId,
+        idx: Grid.order(wsId),
         name: String(w.name || wsId),
         output: monName,
         activeWindowId: wsActiveWin[wsId] !== undefined ? wsActiveWin[wsId] : null,
@@ -594,23 +595,20 @@ Singleton {
       });
     }
 
-    // Ensure every monitor has an active workspace entry and a trailing empty creation workspace
-    let nextFreeId = 1;
-    function allocFreeId() {
-      while (usedIds[nextFreeId]) nextFreeId++;
-      usedIds[nextFreeId] = true;
-      return nextFreeId;
-    }
-
+    // Put the launcher at the right edge of the active row.
     for (const m of monList) {
       const monName = m.name;
       const monWorkspaces = list.filter(w => w.output === monName);
       const hasEmpty = monWorkspaces.some(w => !w.hasWindows);
       if (!hasEmpty) {
-        const freeId = allocFreeId();
+        const active = monWorkspaces.find(w => w.isActive);
+        if (!active) continue;
+        const freeId = Grid.trailingCell(active, monWorkspaces, usedIds);
+        if (!freeId) continue;
+        usedIds[freeId] = true;
         list.push({
           id: freeId,
-          idx: freeId,
+          idx: Grid.order(freeId),
           name: String(freeId),
           output: monName,
           activeWindowId: null,
@@ -770,7 +768,7 @@ Singleton {
     const creationRows = {};
     for (const outputName in byOutput) {
       const outputWorkspaces = byOutput[outputName];
-      let anchorIndex = 0;
+      let anchorIndex = -Infinity;
       let selectedEmpty = null;
       for (const ws of outputWorkspaces) {
         if (ws.hasWindows || ws.isActive || ws.isFocused)

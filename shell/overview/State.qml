@@ -1,5 +1,6 @@
 pragma Singleton
 import QtQuick
+import "../WorkspaceGrid.js" as Grid
 import QtCore
 import Quickshell
 import Quickshell.Io
@@ -139,7 +140,7 @@ Singleton {
         const fb = b.focusHistoryId !== undefined ? b.focusHistoryId : 999999;
         if (fa !== fb) return fa - fb;
       } else {
-        if (a.workspaceId !== b.workspaceId) return a.workspaceId - b.workspaceId;
+        if (a.workspaceId !== b.workspaceId) return Grid.order(a.workspaceId) - Grid.order(b.workspaceId);
         const colA = Math.round(a.x / 80);
         const colB = Math.round(b.x / 80);
         if (colA !== colB) return colA - colB;
@@ -171,7 +172,7 @@ Singleton {
         count: count
       });
     }
-    list.sort((a, b) => a.id - b.id);
+    list.sort((a, b) => Grid.order(a.id) - Grid.order(b.id));
     return list;
   }
 
@@ -198,10 +199,9 @@ Singleton {
   }
 
   function nextEmptyWorkspaceId() {
-    let maxId = 0;
-    for (const ws of Shell.NiriMsg.workspaces)
-      if (ws.hasWindows && ws.id > maxId) maxId = ws.id;
-    return maxId + 1;
+    const spaces = Shell.NiriMsg.workspaces;
+    const active = spaces.find(w => w.isFocused);
+    return spaces.find(w => w.output === active?.output && !w.hasWindows)?.id ?? 0;
   }
 
   function activateWindow(win) {

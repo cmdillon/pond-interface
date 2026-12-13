@@ -160,8 +160,19 @@ Shell.Card {
       enabled: expandedLayer.enabled
     }
 
+    Flickable {
+      id: workspaceList
+      anchors.fill: parent
+      contentHeight: sections.height
+      boundsBehavior: Flickable.StopAtBounds
+      clip: true
+      interactive: contentHeight > height && !dragSession.active
+      Shell.ScrollWheel { view: workspaceList }
+    }
+
     Column {
       id: sections
+      parent: workspaceList.contentItem
       width: expandedLayer.width
 
       Repeater {
@@ -299,6 +310,15 @@ Shell.Card {
 
                   readonly property bool matchesOutput:
                       section.matches(expandedWorkspace.model.outputName)
+                  readonly property bool current: section.own && matchesOutput && model.isActive
+                  onCurrentChanged: if (current) Qt.callLater(reveal)
+                  onYChanged: if (current) Qt.callLater(reveal)
+                  function reveal() {
+                    if (!current || !workspaceList.interactive) return;
+                    const top = mapToItem(workspaceList.contentItem, 0, 0).y;
+                    workspaceList.contentY = Math.max(0, Math.min(top,
+                        Math.max(workspaceList.contentY, top + height - workspaceList.height)));
+                  }
                   readonly property var windowItems: {
                     try {
                       return JSON.parse(expandedWorkspace.model.windowsJson || "[]");

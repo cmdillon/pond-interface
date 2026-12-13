@@ -173,7 +173,7 @@ PanelWindow {
   onHeightChanged: cardBlur.changed()
   Region {
     id: cardBlur
-    regions: [timeCard.blurRegion, workspacesCard.blurRegion, monitorCard.blurRegion, mediaCard.blurRegion,
+    regions: [timeCard.blurRegion, workspaceMap.blurRegion, workspacesCard.blurRegion, monitorCard.blurRegion, mediaCard.blurRegion,
       notificationCard.blurRegion, installsCard.blurRegion, controls.blurRegion,
       wifiPanel.blurRegion, awakePanel.blurRegion, audioPanel.blurRegion, bluetoothPanel.blurRegion, monitorPanel.blurRegion]
   }
@@ -230,6 +230,14 @@ PanelWindow {
       onBatteryClicked: root.togglePopup("battery")
     }
 
+    Minimap.WorkspaceMap {
+      id: workspaceMap
+      width: root.cardWidth
+      outputName: root.screen.name
+      collapseProgress: root.collapseProgress
+      onSelected: workspaceId => NiriMsg.focusWorkspace(workspaceId)
+    }
+
     Minimap.Map {
       id: workspacesCard
       screen: root.screen
@@ -237,6 +245,7 @@ PanelWindow {
       readonly property real available:
           bottomStack.y - Theme.sidebarCardGap - mainStack.y
           - timeCard.height - mediaCard.height - notificationCard.height - installsCard.height
+          - (workspaceMap.visible ? workspaceMap.height + Theme.sidebarCardGap : 0)
           - (keyboardFeedback.visible ? keyboardFeedback.height + Theme.sidebarCardGap : 0)
           - Theme.sidebarCardGap * (2 + (mediaCard.visible ? 1 : 0) + (installsCard.visible ? 1 : 0))
       maximumHeight: Math.max(64, available - monitorCard.height - Theme.sidebarCardGap)

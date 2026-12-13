@@ -1,4 +1,5 @@
 import QtQuick
+import "../WorkspaceGrid.js" as Grid
 import Quickshell
 import Quickshell.Wayland
 import "." as Overview
@@ -156,7 +157,7 @@ Rectangle {
       Text {
         id: wsBadgeText
         anchors.centerIn: parent
-        text: "WS " + (card.windowData ? card.windowData.workspaceId : "")
+        text: "WS " + Grid.label(card.windowData?.workspaceId)
         font.family: Shell.Theme.plexFontFamily
         font.pixelSize: 10
         font.weight: Font.DemiBold

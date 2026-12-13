@@ -1,4 +1,5 @@
 import QtQuick
+import "../WorkspaceGrid.js" as Grid
 import Quickshell
 import Quickshell.Wayland
 import "." as Overview
@@ -428,7 +429,7 @@ Scope {
                 Text {
                   id: gWsTxt
                   anchors.centerIn: parent
-                  text: "WS " + modelData.id
+                  text: "WS " + Grid.label(modelData.id)
                   font.family: Shell.Theme.fontFamily
                   font.pixelSize: 12
                   font.weight: active || modelData.isFocused ? Font.DemiBold : Font.Medium
@@ -689,7 +690,7 @@ Scope {
                     anchors.rightMargin: 6
                     anchors.verticalCenter: parent.verticalCenter
                     elide: Text.ElideRight
-                    text: "Workspace " + wsFilmCard.modelData.id
+                    text: "Workspace " + Grid.label(wsFilmCard.modelData.id)
                     font.family: Shell.Theme.fontFamily
                     font.pixelSize: 12
                     font.weight: wsFilmCard.selected ? Font.DemiBold : Font.Medium
@@ -781,7 +782,7 @@ Scope {
 
             Text {
               anchors.verticalCenter: parent.verticalCenter
-              text: "Workspace " + Overview.State.stageWorkspaceId
+              text: "Workspace " + Grid.label(Overview.State.stageWorkspaceId)
               font.family: Shell.Theme.titleFontFamily
               font.pixelSize: 30
               color: panel.textColor
@@ -819,7 +820,7 @@ Scope {
             Text {
               id: switchWsTxt
               anchors.centerIn: parent
-              text: "Switch to Workspace " + Overview.State.stageWorkspaceId + " →"
+              text: "Switch to Workspace " + Grid.label(Overview.State.stageWorkspaceId) + " →"
               font.family: Shell.Theme.fontFamily
               font.pixelSize: 12
               font.weight: Font.Medium
@@ -1069,7 +1070,7 @@ Scope {
                       Text {
                         id: wsRowLbl
                         anchors.centerIn: parent
-                        text: "W" + splitRow.modelData.workspaceId
+                        text: "W" + Grid.label(splitRow.modelData.workspaceId)
                         font.family: Shell.Theme.plexFontFamily
                         font.pixelSize: 10
                         color: panel.textColor
@@ -1271,6 +1272,9 @@ Scope {
                   }
 
                   Rectangle {
+                    readonly property int sourceId: panel.selectedOverviewWindow?.workspaceId ?? 1
+                    readonly property int targetId: Grid.cell(Grid.column(sourceId) + 1, Grid.row(sourceId))
+                    visible: targetId > 0
                     height: 34
                     width: moveActTxt.implicitWidth + 22
                     radius: 10
@@ -1280,7 +1284,7 @@ Scope {
                     Text {
                       id: moveActTxt
                       anchors.centerIn: parent
-                      text: "Move → WS " + (panel.selectedOverviewWindow ? (panel.selectedOverviewWindow.workspaceId + 1) : 2)
+                      text: "Move → WS " + Grid.label(parent.targetId)
                       font.family: Shell.Theme.fontFamily
                       font.pixelSize: 12
                       font.weight: Font.Medium
@@ -1293,7 +1297,7 @@ Scope {
                       cursorShape: Qt.PointingHandCursor
                       onClicked: {
                         if (panel.selectedOverviewWindow)
-                          Overview.State.moveWindowToWorkspace(panel.selectedOverviewWindow, panel.selectedOverviewWindow.workspaceId + 1);
+                          Overview.State.moveWindowToWorkspace(panel.selectedOverviewWindow, parent.targetId);
                       }
                     }
                   }

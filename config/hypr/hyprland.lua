@@ -131,13 +131,72 @@ hl.animation({ leaf = "fade",          enabled = true, speed = 3.0,  bezier = "q
 hl.animation({ leaf = "layers",        enabled = true, speed = 3.8,  bezier = "easeOutQuint" })
 hl.animation({ leaf = "layersIn",      enabled = true, speed = 3.8,  bezier = "easeOutQuint", style = "fade" })
 hl.animation({ leaf = "layersOut",     enabled = true, speed = 1.5,  bezier = "quick", style = "fade" })
-hl.animation({ leaf = "workspaces",    enabled = true, speed = 2.0,  bezier = "almostLinear", style = "fade" })
 
-hl.gesture({
-    fingers   = 3,
-    direction = "horizontal",
-    action    = "workspace",
-})
+-- Same signed coordinates as shell/WorkspaceGrid.js. Keep existing IDs 1–512
+-- in row zero. Vacant cells need no state, even across a config reload.
+local function gridNeighbor(id, dx, dy)
+    local function signed(n) return n >= 512 and n - 1024 or n end
+    if not id or id < 1 or id > 1024 * 1024 then return end
+    local x = signed((id - 1) % 1024) + dx
+    local y = signed((id - 1) // 1024) + dy
+    if x < -512 or x >= 512 or y < -512 or y >= 512 then return end
+    return 1 + x % 1024 + (y % 1024) * 1024
+end
+
+local function workspaceAnimation(style)
+    hl.animation({ leaf = "workspaces", enabled = true, speed = 2.0, bezier = "almostLinear", style = style })
+end
+workspaceAnimation("fade")
+
+local function gridStep(dx, dy)
+    local current = hl.get_active_workspace()
+    if not current then return end
+    local target = gridNeighbor(current.id, dx, dy)
+    -- Hyprland IDs are global. Skip cells owned by a different display.
+    while target do
+        local ws = hl.get_workspace(target)
+        if not ws or ws.monitor.name == current.monitor.name then break end
+        target = gridNeighbor(target, dx, dy)
+    end
+    if not target then return end
+    local edge = dx < 0 and "left" or dx > 0 and "right" or dy < 0 and "top" or "bottom"
+    workspaceAnimation("slide " .. edge)
+    hl.dispatch(hl.dsp.focus({ workspace = target }))
+    workspaceAnimation("fade")
+end
+
+for key, delta in pairs({ Left = {-1, 0}, Right = {1, 0}, Up = {0, -1}, Down = {0, 1} }) do
+    hl.bind(mainMod .. " + CTRL + " .. key, function() gridStep(delta[1], delta[2]) end)
+end
+
+-- Lock the axis at gesture start. Accumulate signed motion so reversing or
+-- cancelling a swipe doesn't create a workspace.
+local function gridGesture(axis, direction)
+    local distance, samples
+    hl.gesture({
+        fingers = 3,
+        direction = direction,
+        action = {
+            start = function() distance, samples = 0, 0 end,
+            update = function(event)
+                distance = distance + event.delta[axis]
+                samples = samples + 1
+            end,
+            finish = function(event)
+                if event.cancelled or samples == 0 or distance == 0 then return end
+                local threshold = hl.get_config("gestures.workspace_swipe_distance")
+                    * hl.get_config("gestures.workspace_swipe_cancel_ratio")
+                local speed = hl.get_config("gestures.workspace_swipe_min_speed_to_force")
+                if math.abs(distance) < threshold and (speed == 0 or math.abs(distance) / samples < speed) then return end
+                local step = distance > 0 and 1 or -1
+                if hl.get_config("gestures.workspace_swipe_invert") then step = -step end
+                gridStep(axis == "x" and step or 0, axis == "y" and step or 0)
+            end,
+        },
+    })
+end
+gridGesture("x", "horizontal")
+gridGesture("y", "vertical")
 
 -----------------------------------------
 ---- FLOATING-BY-DEFAULT & RULES --------
