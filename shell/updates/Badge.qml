@@ -7,6 +7,7 @@ import "../settings" as Settings
 Rectangle {
   id: root
   signal rightClicked
+  readonly property alias hovered: pointer.containsMouse
   readonly property string status: Updates.State.status
   readonly property bool actionable: true
   readonly property bool restartHovered: status === "restart" && pointer.containsMouse
