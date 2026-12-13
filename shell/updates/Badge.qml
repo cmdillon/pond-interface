@@ -6,7 +6,6 @@ import "../settings" as Settings
 
 Rectangle {
   id: root
-  signal rightClicked
   readonly property alias hovered: pointer.containsMouse
   readonly property string status: Updates.State.status
   readonly property bool actionable: true
@@ -107,11 +106,7 @@ Rectangle {
     id: pointer
     anchors.fill: parent
     hoverEnabled: true
-    acceptedButtons: Qt.LeftButton | Qt.RightButton
     cursorShape: Qt.PointingHandCursor
-    onClicked: mouse => {
-      if (mouse.button === Qt.RightButton) root.rightClicked();
-      else root.activate();
-    }
+    onClicked: root.activate()
   }
 }

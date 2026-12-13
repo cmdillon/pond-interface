@@ -17,15 +17,46 @@ PanelWindow {
   readonly property bool shown: Updates.State.status !== ""
       && !Updates.State.desktopBadgeDismissed
       && !Settings.State.opened
+  readonly property bool canDismiss: shown
+      && (Updates.State.status === "available"
+          || Updates.State.status === "complete"
+          || Updates.State.status === "restart")
+  readonly property bool pointerOver: badge.hovered || dismissZoneHover.hovered || dismissBtnHover.hovered
+  property bool dismissShown: false
   readonly property bool traceActive: shown
       && (Updates.State.status === "available" || Updates.State.status === "restart")
-      && !badge.hovered
+      && !pointerOver
+
+  onPointerOverChanged: {
+    if (pointerOver && canDismiss) {
+      dismissHideTimer.stop();
+      dismissShown = true;
+    } else {
+      dismissHideTimer.restart();
+    }
+  }
+  onCanDismissChanged: {
+    if (!canDismiss) {
+      dismissHideTimer.stop();
+      dismissShown = false;
+    }
+  }
+
+  Timer {
+    id: dismissHideTimer
+    interval: 160
+    onTriggered: {
+      if (!root.pointerOver || !root.canDismiss)
+        root.dismissShown = false;
+    }
+  }
 
   screen: menuScreen
   visible: shown || pillFrame.opacity > 0.01
   color: "transparent"
 
-  implicitWidth: Math.max(badge.implicitWidth + 40, 240)
+  // Reserve symmetric horizontal room so pillFrame stays dead-center while the hover × slides out on the right.
+  implicitWidth: Math.max(badge.implicitWidth + 120, 320)
   implicitHeight: badge.implicitHeight + 36
 
   anchors {
@@ -42,15 +73,27 @@ PanelWindow {
   WlrLayershell.exclusionMode: ExclusionMode.Ignore
 
   BackgroundEffect.blurRegion: Shell.Theme.translucent && pillFrame.opacity > Shell.PanelStyle.blurRevealOpacity
-      ? pillBlur : null
+      ? combinedBlur : null
+  Region {
+    id: combinedBlur
+    regions: [pillBlur, dismissBlur]
+  }
   Region {
     id: pillBlur
     item: root.shown ? pillFrame : null
     radius: pillFrame.radius
   }
+  Region {
+    id: dismissBlur
+    item: root.shown && dismissBtn.opacity > Shell.PanelStyle.blurRevealOpacity ? dismissBtn : null
+    radius: dismissBtn.radius
+  }
 
   mask: Region {
-    item: root.shown ? pillFrame : null
+    x: root.shown ? pillFrame.x : 0
+    y: root.shown ? pillFrame.y : 0
+    width: root.shown ? (pillFrame.width + (root.dismissShown || dismissBtn.opacity > 0.01 ? dismissZone.width : 0)) : 0
+    height: root.shown ? pillFrame.height : 0
   }
 
   Rectangle {
@@ -73,15 +116,14 @@ PanelWindow {
       NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
     }
     onWidthChanged: {
-      pillBlur.changed();
+      combinedBlur.changed();
       borderTrace.requestPaint();
     }
-    onOpacityChanged: pillBlur.changed()
+    onOpacityChanged: combinedBlur.changed()
 
     Updates.Badge {
       id: badge
       anchors.fill: parent
-      onRightClicked: Updates.State.dismissDesktopBadge()
     }
 
     // Subtle traveling light trace along the pill border with a calm pause between sweeps.
@@ -195,6 +237,84 @@ PanelWindow {
           ctx.lineWidth = 1.5;
           ctx.stroke();
         }
+      }
+    }
+  }
+
+  // Option B: Compact circular × button sliding out smoothly to the right of pillFrame on hover.
+  Item {
+    id: dismissZone
+    anchors.left: pillFrame.right
+    anchors.verticalCenter: pillFrame.verticalCenter
+    width: 44
+    height: pillFrame.height
+    visible: root.shown && (root.dismissShown || dismissBtn.opacity > 0.01)
+
+    HoverHandler {
+      id: dismissZoneHover
+      enabled: root.dismissShown
+    }
+
+    Rectangle {
+      id: dismissBtn
+      x: root.dismissShown ? 8 : 2
+      anchors.verticalCenter: parent.verticalCenter
+      width: 36
+      height: 36
+      radius: 18
+      opacity: root.dismissShown ? 1 : 0
+      color: dismissBtnHover.hovered
+          ? Qt.alpha("#fe6146", 0.20)
+          : (Shell.Theme.translucent ? Qt.rgba(0.08, 0.08, 0.11, 0.62) : Shell.Theme.colors.modalSurface)
+      border.width: 1
+      border.color: dismissBtnHover.hovered
+          ? Qt.alpha("#fe6146", 0.45)
+          : Shell.PanelStyle.outline
+
+      Behavior on x {
+        NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
+      }
+      Behavior on opacity {
+        NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
+      }
+      Behavior on color {
+        ColorAnimation { duration: 140; easing.type: Easing.OutCubic }
+      }
+      Behavior on border.color {
+        ColorAnimation { duration: 140; easing.type: Easing.OutCubic }
+      }
+      onOpacityChanged: combinedBlur.changed()
+      onXChanged: combinedBlur.changed()
+
+      Text {
+        anchors.centerIn: parent
+        text: "✕"
+        color: dismissBtnHover.hovered ? "#fe8a76" : Shell.Theme.colors.text
+        opacity: dismissBtnHover.hovered ? 1 : 0.72
+        font.pixelSize: 12
+        font.weight: Font.Medium
+      }
+
+      Text {
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.baseline: parent.top
+        anchors.baselineOffset: -12
+        visible: dismissBtnHover.hovered && root.dismissShown
+        text: "Dismiss"
+        color: "#fe8a76"
+        font.family: Shell.Theme.fontFamily
+        font.pixelSize: 12
+        font.weight: Font.Medium
+      }
+
+      HoverHandler {
+        id: dismissBtnHover
+        enabled: root.dismissShown
+        cursorShape: Qt.PointingHandCursor
+      }
+      TapHandler {
+        enabled: root.dismissShown
+        onTapped: Updates.State.dismissDesktopBadge()
       }
     }
   }
