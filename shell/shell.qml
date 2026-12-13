@@ -11,6 +11,7 @@ import "settings/appearance" as Appearance
 import "settings/system" as System
 import "notifications" as Notifications
 import "polkit" as Polkit
+import "updates" as Updates
 import "zones" as Zones
 import "overview" as Overview
 import "capture" as Capture
@@ -168,6 +169,7 @@ ShellRoot {
         dimmed: Theme.translucent
         imageSource: Appearance.State.wallpaperUrl
       }
+      Updates.DesktopBadge { menuScreen: modelData }
       Settings.Window { menuScreen: modelData }
       Polkit.Window { menuScreen: modelData }
     }

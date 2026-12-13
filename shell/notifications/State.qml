@@ -21,6 +21,16 @@ Singleton {
   readonly property int notificationCount: historyNotifications.length
   property var live: ({})
   property bool historyWritable: false
+  signal internalActivated(string id, string desktopEntry)
+
+  Timer {
+    id: internalPopupTimeout
+    interval: 8000
+    onTriggered: {
+      if (root.transientId.startsWith("internal:"))
+        root.transientId = "";
+    }
+  }
 
   SystemClock {
     id: clock
@@ -249,12 +259,50 @@ Singleton {
     if (live[id]) live[id].notification.dismiss();
   }
 
+  function postInternal(id, summary, body, appName, appIcon, desktopEntry, timeoutMs) {
+    if (!id) return;
+    const item = {
+      id: id,
+      summary: summary || "",
+      body: body || "",
+      appName: appName || "Pond",
+      appIcon: appIcon ? String(appIcon) : "",
+      desktopEntry: desktopEntry || "",
+      timestamp: Date.now()
+    };
+    activeNotifications = [item, ...activeNotifications.filter(n => n.id !== id)];
+    const updated = [item, ...historyNotifications.filter(n => n.id !== id)];
+    historyNotifications = updated.slice(0, historyLimit);
+    if (!panelOpen) {
+      transientOutputName = Shell.Displays.sidebarFor(Shell.NiriMsg.focusedOutputName);
+      transientId = id;
+      internalPopupTimeout.interval = timeoutMs || 8000;
+      internalPopupTimeout.restart();
+    }
+  }
+
+  function dismissInternal(id) {
+    if (!id) return;
+    if (transientId === id) {
+      transientId = "";
+      internalPopupTimeout.stop();
+    }
+    historyNotifications = historyNotifications.filter(n => n.id !== id);
+    activeNotifications = activeNotifications.filter(n => n.id !== id);
+  }
+
   function activate(notification) {
     if (!notification || !notification.id) return;
-    const n = live[notification.id]?.notification;
-    const action = n?.actions.find(a => a.identifier === "default");
-    if (action) action.invoke();
-    else Shell.NiriMsg.focusApp(notification.appName, notification.desktopEntry);
+    const id = String(notification.id);
+    const desktopEntry = String(notification.desktopEntry || "");
+    if (id.startsWith("internal:") || desktopEntry === "pond-updates") {
+      internalActivated(id, desktopEntry);
+    } else {
+      const n = live[id]?.notification;
+      const action = n?.actions.find(a => a.identifier === "default");
+      if (action) action.invoke();
+      else Shell.NiriMsg.focusApp(notification.appName, notification.desktopEntry);
+    }
     remove(notification);
     transientId = "";
     closePanel();

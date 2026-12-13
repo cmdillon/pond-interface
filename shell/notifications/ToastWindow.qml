@@ -15,9 +15,10 @@ PanelWindow {
   readonly property string outputName: bar && bar.screen ? bar.screen.name : ""
   readonly property bool outputMatches: Notifications.State.transientOutputName === ""
       || Notifications.State.transientOutputName === outputName
+  readonly property bool sidebarHidden: bar && bar.revealProgress < 0.05
   readonly property bool requested: outputMatches
       && Notifications.State.transientVisible
-      && bar.collapseProgress > 0.42
+      && (bar.collapseProgress > 0.42 || sidebarHidden)
   property real reveal: requested ? 1 : 0
   property var displayedNotification: ({})
   readonly property real cardHeight: toastCard.implicitHeight
@@ -43,8 +44,10 @@ PanelWindow {
     top: true
   }
   margins {
-    left: Math.round(Shell.Theme.sidebarOuterMargin + bar.cardWidth
-                     + Notifications.Style.desktopMargin) - root.shadowPadding
+    left: (root.sidebarHidden
+        ? Shell.Theme.sidebarOuterMargin
+        : Math.round(Shell.Theme.sidebarOuterMargin + bar.cardWidth
+                     + Notifications.Style.desktopMargin)) - root.shadowPadding
     top: 0
   }
 

@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import "audio" as Audio
+import "updates" as Updates
 import "wifi" as Wifi
 
 Card {
@@ -32,14 +33,19 @@ Card {
   property string displayedReveal: ""
   readonly property bool wifiContentVisible: displayedReveal === "wifi"
   readonly property bool soundSliderContentVisible: displayedReveal === "sound"
+  readonly property bool updatesContentVisible: displayedReveal === "updates"
+  readonly property bool hasUpdateAlert: Updates.State.status === "available"
+      || Updates.State.status === "restart"
   readonly property string requestedReveal: wifiPresentationRequested ? "wifi"
-      : soundSliderRequested ? "sound" : ""
+      : soundSliderRequested ? "sound"
+      : updatesDrawerRequested ? "updates" : ""
   signal wifiClicked
   signal settingsClicked
   signal soundClicked
 
   property bool wifiButtonHovered: false
   property bool soundButtonHovered: false
+  property bool settingsButtonHovered: false
   readonly property bool wifiHovered: wifiButtonHovered
       || (wifiHoverRetained && panelHover.hovered)
   readonly property bool noInternet: Wifi.State.internetUnavailable
@@ -49,6 +55,8 @@ Card {
   // pointer remains somewhere else inside the settings card.
   readonly property bool soundHovered: soundButtonHovered
       || compactSoundSlider.hovered
+  readonly property bool settingsHovered: settingsButtonHovered
+      || updatesDrawerHover.hovered
   readonly property bool wifiPresentationRequested: wifiHovered || wifiOpen
   readonly property bool wifiMetricsVisible: wifiMetrics.visible
   onWifiMetricsVisibleChanged: Wifi.State.setRateConsumer(root, wifiMetricsVisible)
@@ -57,6 +65,9 @@ Card {
   readonly property bool soundSliderRequested: !soundOpen && !wifiPresentationRequested
       && collapseProgress <= 0.001
       && (soundHovered || keyboardVolumeVisible)
+  readonly property bool updatesDrawerRequested: hasUpdateAlert && !settingsOpen
+      && !wifiPresentationRequested && !soundSliderRequested
+      && collapseProgress <= 0.001 && settingsHovered
   readonly property int openExpandedHeight:
       hoverHeightRetained ? 80 : 48
 
@@ -68,6 +79,12 @@ Card {
 
   onSoundButtonHoveredChanged: {
     if (soundButtonHovered) {
+      wifiHoverRetained = false;
+    }
+  }
+
+  onSettingsButtonHoveredChanged: {
+    if (settingsButtonHovered) {
       wifiHoverRetained = false;
     }
   }
@@ -258,6 +275,56 @@ Card {
     }
   }
 
+  Rectangle {
+    id: updatesDrawer
+    x: 4
+    y: 4
+    width: parent.width - 8
+    height: 30
+    radius: 8
+    color: updatesDrawerHover.hovered ? Theme.colors.sidebarButtonHover : "transparent"
+    opacity: root.updatesContentVisible && root.hasUpdateAlert
+        && root.collapseProgress <= 0.001 ? 1 : 0
+    visible: opacity > 0
+    Behavior on color { ColorAnimation { duration: 120; easing.type: Easing.OutCubic } }
+
+    Row {
+      anchors.centerIn: parent
+      spacing: 6
+
+      Rectangle {
+        width: 6
+        height: 6
+        radius: 3
+        color: "#cba6f7"
+        anchors.verticalCenter: parent.verticalCenter
+      }
+
+      Text {
+        text: Updates.State.status === "restart"
+            ? "Restart needed"
+            : Updates.State.packageCount > 0
+                ? Updates.State.packageCount + (Updates.State.packageCount === 1 ? " update" : " updates")
+                : "Update ready"
+        color: "#cba6f7"
+        font.family: Theme.fontFamily
+        font.weight: Font.Medium
+        font.pixelSize: 12
+        verticalAlignment: Text.AlignVCenter
+      }
+    }
+
+    HoverHandler {
+      id: updatesDrawerHover
+      enabled: root.updatesContentVisible && root.hasUpdateAlert
+      cursorShape: Qt.PointingHandCursor
+    }
+    TapHandler {
+      enabled: root.updatesContentVisible && root.hasUpdateAlert
+      onTapped: Updates.State.openUpdates("pending")
+    }
+  }
+
   readonly property var icons: [
       { icon: Wifi.State.statusIcon,
         width: Wifi.State.statusIcon === "wifi.svg" ? 13.9972 : 14,
@@ -286,6 +353,7 @@ Card {
       onHoveredChanged: {
         if (slot === 0) root.wifiButtonHovered = hovered;
         else if (slot === 1) root.soundButtonHovered = hovered;
+        else if (slot === 2) root.settingsButtonHovered = hovered;
       }
       readonly property bool selected: slot === 0 ? root.wifiOpen : slot === 1 ? root.soundOpen : slot === 2 && root.settingsOpen
       restingOpacity: selected || (slot === 1 && root.keyboardVolumeVisible)
@@ -323,6 +391,16 @@ Card {
         color: action.selected ? Theme.colors.sidebarButtonSelected
             : action.hovered ? Theme.colors.sidebarButtonHover : Theme.colors.sidebarButtonRest
         Behavior on color { ColorAnimation { duration: 120; easing.type: Easing.OutCubic } }
+      }
+
+      Rectangle {
+        visible: action.slot === 2 && root.hasUpdateAlert
+        x: parent.width - 11
+        y: 8
+        width: 6
+        height: 6
+        radius: 3
+        color: "#cba6f7"
       }
 
       Repeater {

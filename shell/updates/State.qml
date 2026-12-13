@@ -3,6 +3,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import "../installs" as Installs
+import "../notifications" as Notifications
 import "../polkit" as Polkit
 import "../settings" as Settings
 import ".." as Shell
@@ -34,6 +35,10 @@ Singleton {
   property string errorMessage: ""
   property int logOffset: -1
   property bool _startingRun: false
+  property bool desktopBadgeDismissed: false
+  property string _dismissedSignature: ""
+  property string _lastNotifiedSignature: ""
+  readonly property string updateNotificationId: "internal:pond-updates"
   readonly property bool authPromptActive: Polkit.State.active || Shell.NiriMsg.systemDialogOpen
 
   signal tabRequested(string tab)
@@ -41,6 +46,30 @@ Singleton {
   readonly property string helper: Quickshell.shellDir + "/updates/control.py"
   readonly property string runLogPath: Quickshell.env("XDG_RUNTIME_DIR") + "/pond-update.log"
   readonly property string offsetPath: Quickshell.env("XDG_RUNTIME_DIR") + "/pond-update.offset"
+  readonly property string notifiedPath: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state")
+      + "/pond-interface/notified-updates.txt"
+
+  Component.onCompleted: {
+    try {
+      _lastNotifiedSignature = (notifiedFile.text() || "").trim();
+    } catch (e) {}
+  }
+
+  FileView {
+    id: notifiedFile
+    path: root.notifiedPath
+    blockLoading: true
+    atomicWrites: true
+    printErrors: false
+  }
+
+  Connections {
+    target: Notifications.State
+    function onInternalActivated(id, desktopEntry) {
+      if (id === root.updateNotificationId || desktopEntry === "pond-updates")
+        root.openUpdates("pending");
+    }
+  }
 
   function openUpdates(tab) {
     initialTab = tab || "pending";
@@ -51,12 +80,60 @@ Singleton {
     else Settings.State.open("", "updates");
   }
 
+  function _currentSignature() {
+    if (status !== "available") return status;
+    return "available:" + (packages || []).map(p => p.name + "=" + p.new).join(",");
+  }
+
+  function dismissDesktopBadge() {
+    _dismissedSignature = _currentSignature();
+    desktopBadgeDismissed = true;
+  }
+
+  function _maybeNotifyMajorUpdates(pkgs) {
+    const list = pkgs || [];
+    const major = list.filter(p => p.source === "Pond" || !!p.reboot);
+    if (major.length === 0) {
+      Notifications.State.dismissInternal(updateNotificationId);
+      return;
+    }
+    const sig = major.map(p => p.name + "=" + p.new).sort().join(",");
+    if (sig === _lastNotifiedSignature) return;
+    _lastNotifiedSignature = sig;
+    notifiedFile.setText(sig + "\n");
+
+    const hasPond = major.some(p => p.source === "Pond");
+    const title = hasPond ? "Pond OS update available" : "System update available";
+    const prioritized = major.slice().sort((a, b) => {
+      const ap = a.source === "Pond" ? 0 : 1;
+      const bp = b.source === "Pond" ? 0 : 1;
+      return ap !== bp ? ap - bp : a.name.localeCompare(b.name);
+    });
+    const shown = prioritized.slice(0, 2).map(p => p.name);
+    const remaining = list.length - shown.length;
+    let body = shown.join(", ");
+    if (remaining > 0) body += " (+" + remaining + " more)";
+    if (root.rebootRequired) body += " · restart required";
+
+    Notifications.State.postInternal(
+      updateNotificationId,
+      title,
+      body,
+      "Pond Updates",
+      Qt.resolvedUrl("../assets/updates/available.svg"),
+      "pond-updates",
+      9000
+    );
+  }
+
   function refreshPending(clearLastRun) {
     if (pendingQuery.running) return;
     if (clearLastRun) {
       lastRunPackages = [];
       errorMessage = "";
       checkError = "";
+      desktopBadgeDismissed = false;
+      _dismissedSignature = "";
       if (status === "complete") status = "";
     }
     loadingPending = true;
@@ -92,8 +169,11 @@ Singleton {
     liveCompletedCount = 0;
     liveLastLine = "";
     logOffset = -1;
+    desktopBadgeDismissed = false;
+    _dismissedSignature = "";
     _startingRun = true;
     status = "updating";
+    Notifications.State.dismissInternal(updateNotificationId);
     Installs.State.update("system-update", "Updating", "installing", -1, liveStage);
     statusFile.setText("updating\n");
     startGuardTimer.restart();
@@ -152,6 +232,12 @@ Singleton {
             root.rebootReasons = data.rebootReasons || [];
             if (root.status === "" || root.status === "available")
               root.status = root.packages.length > 0 ? "available" : "";
+            if (root.status === "available" && root._currentSignature() !== root._dismissedSignature)
+              root.desktopBadgeDismissed = false;
+            if (root.status === "available")
+              root._maybeNotifyMajorUpdates(root.packages);
+            else if (root.status === "")
+              Notifications.State.dismissInternal(root.updateNotificationId);
           }
         } catch (e) {
           console.warn("Updates: could not parse pending updates", e);
@@ -327,8 +413,11 @@ Singleton {
         return;
       } else if (result === "restart") {
         root.status = "restart";
+        if (root._dismissedSignature !== "restart")
+          root.desktopBadgeDismissed = false;
         if (wasUpdating) {
           if (root.packages.length > 0) root.lastRunPackages = root.packages.slice();
+          Notifications.State.dismissInternal(root.updateNotificationId);
           Installs.State.update("system-update", "Update complete", "installed", -1, "");
           root.packages = [];
           root.refreshHistory();
@@ -336,6 +425,7 @@ Singleton {
       } else if (wasUpdating && result === "complete") {
         root.status = "complete";
         if (root.packages.length > 0) root.lastRunPackages = root.packages.slice();
+        Notifications.State.dismissInternal(root.updateNotificationId);
         Installs.State.update("system-update", "Update complete", "installed", -1, "");
         root.packages = [];
         root.refreshHistory();
