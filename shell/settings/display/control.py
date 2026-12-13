@@ -81,7 +81,7 @@ def _hypr_outputs():
             'modes': modes,
             'current_mode': cur_idx,
             'is_custom_mode': False,
-            'vrr_supported': True,
+            'vrr_supported': m.get('hardwareDetails', {}).get('vrrCapable', True),
             'vrr_enabled': bool(m.get('vrr')),
             'logical': {
                 'x': int(m.get('x', 0)),
@@ -394,6 +394,8 @@ def _hypr_apply(action, name='', value='', expected_identity=''):
             index, _ = min(candidates, key=lambda entry: abs(entry[1]['refresh_rate'] - mode['refresh_rate']))
             m['current_mode'] = index
         elif action == 'vrr':
+            if not m['vrr_supported'] or value not in ('on', 'off'):
+                raise ValueError('Adaptive sync is unavailable on this display')
             m['vrr_enabled'] = value == 'on'
         elif action == 'primary':
             return status(before)
@@ -405,7 +407,7 @@ def _hypr_apply(action, name='', value='', expected_identity=''):
     for r in rects:
         wanted[r['name']]['logical'].update(x=r['x'], y=r['y'])
 
-    lines = ['-- Managed by Pond Display Settings']
+    rules = []
     for mon_name, m in sorted(wanted.items()):
         md = current_mode(m)
         hz = f'{md["refresh_rate"] / 1000:.2f}'
@@ -413,11 +415,21 @@ def _hypr_apply(action, name='', value='', expected_identity=''):
         t_idx = HYPR_TRANSFORMS.index(m['logical']['transform'])
         pos = f'{m["logical"]["x"]}x{m["logical"]["y"]}'
         vrr = 1 if m.get('vrr_enabled') else 0
-        lines.append(
+        rules.append(
             f'hl.monitor({{ output = {json.dumps(mon_name)}, mode = {json.dumps(mode_str)}, '
             f'position = {json.dumps(pos)}, scale = {m["logical"]["scale"]:g}, transform = {t_idx}, vrr = {vrr} }})'
         )
-    lua = '\n'.join(lines) + '\n'
+    lua = '-- Managed by Pond Display Settings\n' + '\n'.join(rules) + '\n'
+    if action == 'vrr':
+        # Hyprland 0.57 ignores VRR-only differences when comparing monitor
+        # rules. Install the rules, then trigger VRR evaluation with the
+        # existing global policy. Keep this workaround out of startup Lua.
+        run('hyprctl', 'eval', '\n'.join(rules) + '\n'
+            'hl.dispatch(hl.dsp.force_renderer_reload())\n'
+            'hl.config({misc = {vrr = hl.get_config("misc.vrr")}})')
+        result = wait_for(wanted)
+        atomic_write(HYPR_DISPLAYS_LUA, lua)
+        return status(result)
     atomic_write(HYPR_DISPLAYS_LUA, lua)
     run('hyprctl', 'eval', f'dofile({json.dumps(str(HYPR_DISPLAYS_LUA))})')
     time.sleep(0.15)
