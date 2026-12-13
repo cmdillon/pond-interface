@@ -7,6 +7,7 @@ as default) makes only pairing initiated by this connection use our prompts.
 import json
 import os
 import re
+import subprocess
 import sys
 from gi.repository import Gio, GLib
 
@@ -161,6 +162,25 @@ class Actions:
         self.call(job['path'], 'org.bluez.Device1', 'Connect', None,
                   lambda value, error: self.result(job, error))
 
+    def set_power(self, job, allow_unblock=True):
+        enabled = bool(job.get('enabled'))
+
+        def finished(value, error):
+            if (enabled and allow_unblock and error is not None
+                    and Gio.DBusError.get_remote_error(error) == 'org.bluez.Error.Blocked'):
+                try:
+                    subprocess.run(['rfkill', 'unblock', 'bluetooth'], check=True, timeout=3)
+                except (OSError, subprocess.SubprocessError) as failure:
+                    self.result(job, failure)
+                    return
+                self.set_power(job, allow_unblock=False)
+                return
+            self.result(job, error)
+
+        self.call(job['path'], 'org.freedesktop.DBus.Properties', 'Set',
+                  GLib.Variant('(ssv)', ('org.bluez.Adapter1', 'Powered',
+                                         GLib.Variant('b', enabled))), finished)
+
     def command(self, job):
         action = job.get('action')
         if action == 'answer':
@@ -183,10 +203,7 @@ class Actions:
                 self.result(job, 'Bluetooth adapter unavailable')
                 return
             if action == 'power':
-                self.call(path, 'org.freedesktop.DBus.Properties', 'Set',
-                          GLib.Variant('(ssv)', ('org.bluez.Adapter1', 'Powered',
-                                               GLib.Variant('b', bool(job.get('enabled'))))),
-                          lambda value, error: self.result(job, error))
+                self.set_power(job)
             else:
                 self.call(path, 'org.bluez.Adapter1',
                           'StartDiscovery' if action == 'scan-start' else 'StopDiscovery', None,
