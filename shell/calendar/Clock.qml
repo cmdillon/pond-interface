@@ -216,7 +216,9 @@ Shell.Card {
         id: bannerText
         anchors.horizontalCenter: parent.horizontalCenter
         y: (parent.height - bannerMetrics.capitalHeight) / 2 + bannerMetrics.capitalHeight - baselineOffset
-        text: "Battery at " + Battery.State.level + "%"
+        text: Battery.State.critical
+            ? "Shutdown · " + Battery.State.level + "%"
+            : "Battery at " + Battery.State.level + "%"
         color: Battery.State.lowColor
         font.family: Shell.Theme.fontFamily
         font.weight: Font.Medium
