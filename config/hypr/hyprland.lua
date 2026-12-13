@@ -381,3 +381,6 @@ hl.bind(mainMod .. " + SHIFT + P", hl.dsp.dpms("off"))
 -- Optional Pond Settings GUI overrides (input & displays)
 pcall(dofile, configHome .. "/hypr/pond-input.lua")
 pcall(dofile, configHome .. "/hypr/pond-displays.lua")
+
+-- Optional per-user shortcuts and settings
+pcall(dofile, configHome .. "/hypr/local.lua")
