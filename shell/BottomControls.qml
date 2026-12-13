@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import "audio" as Audio
+import "settings/system" as System
 import "updates" as Updates
 import "wifi" as Wifi
 
@@ -12,7 +13,7 @@ Card {
   readonly property real widthProgress: Theme.collapseWidth(collapseProgress)
   readonly property real heightProgress: Theme.collapseHeight(collapseProgress)
   width: Theme.lerp(156, 48, widthProgress)
-  height: Theme.lerp(openExpandedHeight, 168, heightProgress)
+  height: Theme.lerp(openExpandedHeight, 208, heightProgress)
   contentClipped: false
   radius: Theme.translucent ? Theme.lerp(12, 16, heightProgress) : Theme.sidebarCardRadius
 
@@ -38,13 +39,17 @@ Card {
       || Updates.State.status === "restart"
   readonly property string requestedReveal: wifiPresentationRequested ? "wifi"
       : soundSliderRequested ? "sound"
+      : awakeButtonHovered && collapseProgress <= 0.001 ? "awake"
       : updatesDrawerRequested ? "updates" : ""
+  signal awakeOptionsRequested
   signal wifiClicked
   signal settingsClicked
   signal soundClicked
 
   property bool wifiButtonHovered: false
   property bool soundButtonHovered: false
+  property bool awakeButtonHovered: false
+  onAwakeButtonHoveredChanged: if (awakeButtonHovered) wifiHoverRetained = false
   property bool settingsButtonHovered: false
   readonly property bool wifiHovered: wifiButtonHovered
       || (wifiHoverRetained && panelHover.hovered)
@@ -144,7 +149,7 @@ Card {
       readonly property real cardX: root.besideSidebar ? Theme.sidebarOuterMargin + root.width + 4
           : Math.round((screen.width + Theme.sidebarOuterMargin
               + Theme.sidebarCardCollapsedWidth - Theme.sidebarCardExpandedWidth) / 2)
-      readonly property real cardBottom: root.besideSidebar ? Math.round(Theme.sidebarOuterMargin + root.height - 46 - 36) : 40
+      readonly property real cardBottom: root.besideSidebar ? Math.round(Theme.sidebarOuterMargin + root.height - 86 - 36) : 40
       screen: root.QsWindow.window ? root.QsWindow.window.screen : null
       color: "transparent"
       BackgroundEffect.blurRegion: Theme.translucent ? volumeCard.blurRegion : null
@@ -189,7 +194,7 @@ Card {
   Behavior on height {
     // Hover expansion needs its short local animation, but the sidebar
     // collapse is already animated by collapseProgress. Letting both animate
-    // the same height makes the card shell trail behind the four moving
+    // the same height makes the card shell trail behind the five moving
     // controls during the horizontal-to-vertical transition.
     enabled: root.collapseProgress <= 0.001
     NumberAnimation {
@@ -275,6 +280,20 @@ Card {
     }
   }
 
+  Text {
+    anchors.horizontalCenter: parent.horizontalCenter
+    y: 4
+    height: 30
+    verticalAlignment: Text.AlignVCenter
+    visible: root.displayedReveal === "awake" && root.collapseProgress <= 0.001
+    text: System.Idle.timed ? System.Idle.statusText
+        : System.Idle.keepAwake ? "Keep Awake · On" : "Keep Awake · Off"
+    color: System.Idle.keepAwake ? PanelStyle.enabledMark : Theme.colors.text
+    font.family: Theme.fontFamily
+    font.weight: Font.Medium
+    font.pixelSize: 13
+  }
+
   Rectangle {
     id: updatesDrawer
     x: 4
@@ -330,32 +349,35 @@ Card {
         width: Wifi.State.statusIcon === "wifi.svg" ? 13.9972 : 14,
         height: Wifi.State.statusIcon === "wifi.svg" ? 10.2141 : 14 },
       { icon: "sound.svg", width: 14, height: 14 },
+      { icon: "keep-awake.svg", width: 16, height: 16 },
       { icon: "settings.svg", width: 13.6667, height: 11.9167 },
       { icon: "", width: 10.1572, height: 12.3327 }
   ]
   Repeater {
-    model: 7
+    model: 9
     IconButton {
       id: action
       required property int index
-      readonly property bool vertical: index > 3
-      readonly property int slot: vertical ? index - 4 : index
+      readonly property bool vertical: index > 4
+      readonly property int slot: vertical ? index - 5 : index
       readonly property var modelData: root.icons[slot]
-      opacity: !vertical && slot === 3 ? 1
+      opacity: !vertical && slot === 4 ? 1
           : vertical ? (root.collapsed ? Theme.clamp01((y + 8) / 12) : 0)
           : Theme.clamp01((x + 8) / 12)
       visible: opacity > 0.001
-      x: vertical ? 4 : [4, 42, 78, 114][slot] - 110 * root.widthProgress
-      y: vertical ? root.height - 44 - (3 - slot) * 40 : root.height - 44
-      width: vertical ? 40 : Theme.lerp(slot === 0 || slot === 3 ? 38 : 36, 40, root.widthProgress)
+      x: vertical ? 4 : [4, 34, 64, 92, 122][slot] - 118 * root.widthProgress
+      y: vertical ? root.height - 44 - (4 - slot) * 40 : root.height - 44
+      width: vertical ? 40 : Theme.lerp(slot === 2 ? 28 : 30, 40, root.widthProgress)
       height: 40
       enabled: opacity > 0.5
       onHoveredChanged: {
         if (slot === 0) root.wifiButtonHovered = hovered;
         else if (slot === 1) root.soundButtonHovered = hovered;
-        else if (slot === 2) root.settingsButtonHovered = hovered;
+        else if (slot === 2) root.awakeButtonHovered = hovered;
+        else if (slot === 3) root.settingsButtonHovered = hovered;
       }
-      readonly property bool selected: slot === 0 ? root.wifiOpen : slot === 1 ? root.soundOpen : slot === 2 && root.settingsOpen
+      readonly property bool selected: slot === 0 ? root.wifiOpen : slot === 1 ? root.soundOpen
+          : slot === 2 ? System.Idle.keepAwake : slot === 3 && root.settingsOpen
       restingOpacity: selected || (slot === 1 && root.keyboardVolumeVisible)
           || (Theme.translucent && !root.soundSliderContentVisible) ? 1 : 0.6
       iconSource: modelData.icon ? Qt.resolvedUrl("assets/" + modelData.icon) : ""
@@ -364,12 +386,20 @@ Card {
       onClicked: {
         if (slot === 0) root.wifiClicked();
         else if (slot === 1) root.soundClicked();
-        else if (slot === 2) root.settingsClicked();
+        else if (slot === 2) System.Idle.toggleKeepAwake();
+        else if (slot === 3) root.settingsClicked();
         else root.collapseClicked();
       }
-      Accessible.role: Accessible.Button
+      TapHandler {
+        enabled: action.slot === 2
+        acceptedButtons: Qt.RightButton
+        onTapped: root.awakeOptionsRequested()
+      }
+      Accessible.description: slot === 2 ? System.Idle.statusText + ". Right-click for durations" : ""
+      Accessible.role: slot === 2 ? Accessible.CheckBox : Accessible.Button
+      Accessible.checked: slot === 2 && System.Idle.keepAwake
       Accessible.name: slot === 0 ? "Wi-Fi" : slot === 1 ? "Sound"
-          : slot === 2 ? "Settings" : root.collapseProgress < 0.5 ? "Collapse sidebar" : "Expand sidebar"
+          : slot === 2 ? "Keep Awake" : slot === 3 ? "Settings" : root.collapseProgress < 0.5 ? "Collapse sidebar" : "Expand sidebar"
       Accessible.onPressAction: action.clicked()
 
       WheelHandler {
@@ -384,17 +414,49 @@ Card {
         z: -1
         topLeftRadius: action.slot === 0 ? 12 : 4
         topRightRadius: action.slot === 0 ? Theme.lerp(4, 12, root.collapseProgress)
-            : action.slot === 3 ? Theme.lerp(12, 4, root.collapseProgress) : 4
+            : action.slot === 4 ? Theme.lerp(12, 4, root.collapseProgress) : 4
         bottomLeftRadius: action.slot === 0 ? Theme.lerp(12, 4, root.collapseProgress)
-            : action.slot === 3 ? Theme.lerp(4, 12, root.collapseProgress) : 4
-        bottomRightRadius: action.slot === 3 ? 12 : 4
-        color: action.selected ? Theme.colors.sidebarButtonSelected
+            : action.slot === 4 ? Theme.lerp(4, 12, root.collapseProgress) : 4
+        bottomRightRadius: action.slot === 4 ? 12 : 4
+        color: action.slot === 2 && action.selected ? PanelStyle.enabledSurface
+            : action.selected ? Theme.colors.sidebarButtonSelected
             : action.hovered ? Theme.colors.sidebarButtonHover : Theme.colors.sidebarButtonRest
         Behavior on color { ColorAnimation { duration: 120; easing.type: Easing.OutCubic } }
       }
 
+      Loader {
+        active: action.slot === 2 && System.Idle.timed && action.visible
+        anchors.centerIn: parent
+        sourceComponent: Canvas {
+          width: 26; height: 26
+          property real fraction: System.Idle.progress
+          property color mark: System.Idle.minutesLeft <= 5 ? "#FFCB66" : PanelStyle.enabledMark
+          onFractionChanged: requestPaint()
+          onMarkChanged: requestPaint()
+          onPaint: {
+            const ctx = getContext("2d");
+            ctx.clearRect(0, 0, width, height);
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = mark;
+            ctx.beginPath();
+            ctx.arc(13, 13, 11.5, -Math.PI / 2, Math.PI * (2 * fraction - 0.5));
+            ctx.stroke();
+          }
+        }
+      }
+
       Rectangle {
-        visible: action.slot === 2 && root.hasUpdateAlert
+        visible: action.slot === 2 && action.selected && !System.Idle.timed
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: 32
+        width: 10
+        height: 2
+        radius: 1
+        color: PanelStyle.enabledMark
+      }
+
+      Rectangle {
+        visible: action.slot === 3 && root.hasUpdateAlert
         x: parent.width - 11
         y: 8
         width: 6
@@ -404,7 +466,7 @@ Card {
       }
 
       Repeater {
-        model: action.slot === 3 ? 2 : 0
+        model: action.slot === 4 ? 2 : 0
         Image {
           required property int index
           anchors.centerIn: parent

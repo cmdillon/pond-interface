@@ -12,7 +12,7 @@ Scope {
   IdleMonitor {
     id: idle
     enabled: timeout > 0
-    timeout: System.Idle.current.display
+    timeout: System.Idle.effective.display
   }
 
   Timer {

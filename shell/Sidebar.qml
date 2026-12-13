@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import "audio" as Audio
+import "awake" as Awake
 import "bluetooth" as Bluetooth
 import "settings" as Settings
 import "wifi" as Wifi
@@ -72,7 +73,7 @@ PanelWindow {
   readonly property bool panelOpen: activePanel !== null
   readonly property var activePanel: Object.values(panels).find(panel => panel.opened) ?? null
   property string pendingPanel: ""
-  readonly property var panels: ({wifi: wifiPanel, audio: audioPanel, bluetooth: bluetoothPanel, monitor: monitorPanel})
+  readonly property var panels: ({wifi: wifiPanel, awake: awakePanel, audio: audioPanel, bluetooth: bluetoothPanel, monitor: monitorPanel})
 
   function dismissPanels() {
     panelSwitchDelay.stop();
@@ -174,13 +175,13 @@ PanelWindow {
     id: cardBlur
     regions: [timeCard.blurRegion, workspacesCard.blurRegion, monitorCard.blurRegion, mediaCard.blurRegion,
       notificationCard.blurRegion, installsCard.blurRegion, controls.blurRegion,
-      wifiPanel.blurRegion, audioPanel.blurRegion, bluetoothPanel.blurRegion, monitorPanel.blurRegion]
+      wifiPanel.blurRegion, awakePanel.blurRegion, audioPanel.blurRegion, bluetoothPanel.blurRegion, monitorPanel.blurRegion]
   }
   // Resizing the layer animates the entire sidebar in Hyprland. Reserve the
   // panel space up front and only extend the input mask when a panel opens.
   implicitWidth: Math.ceil(Theme.sidebarOuterMargin + Theme.sidebarCardExpandedWidth
       + Theme.sidebarCardGap + Math.max(monitorPanel.width + 8,
-          wifiPanel.width + 67, audioPanel.width + 67, bluetoothPanel.width + 67))
+          wifiPanel.width + 67, awakePanel.width + 67, audioPanel.width + 67, bluetoothPanel.width + 67))
   mask: Region {
     width: root.revealed || root.revealProgress > 0.05
         ? (root.activePanel ? Math.ceil(root.panelX + root.activePanel.width + (root.activePanel === monitorPanel ? 8 : 67))
@@ -309,6 +310,14 @@ PanelWindow {
     anchors.bottomMargin: Theme.sidebarOuterMargin
   }
 
+  Awake.Panel {
+    id: awakePanel
+    x: root.panelX
+    z: 80
+    anchors.bottom: parent.bottom
+    anchors.bottomMargin: Theme.sidebarOuterMargin
+  }
+
   Audio.Panel {
     id: audioPanel
     x: root.panelX
@@ -351,6 +360,7 @@ PanelWindow {
       wifiOpen: wifiPanel.opened
       soundOpen: audioPanel.opened
       settingsOpen: Settings.State.opened && Settings.State.outputName === root.screen.name
+      onAwakeOptionsRequested: root.togglePanel("awake")
       onWifiClicked: root.togglePanel("wifi")
       onSoundClicked: root.togglePanel("audio")
       onSettingsClicked: Settings.State.toggle(root.screen.name)

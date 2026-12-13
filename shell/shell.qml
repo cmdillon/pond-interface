@@ -101,8 +101,8 @@ ShellRoot {
       lock: ["python3", Quickshell.shellDir + "/settings/session.py", "lock"],
       sleep: ["python3", Quickshell.shellDir + "/settings/session.py", "suspend"]
     })
-    model: Object.keys(commands).filter(key => System.Idle.current[key] > 0)
-        .map(key => ({timeout: System.Idle.current[key], command: commands[key]}))
+    model: Object.keys(commands).filter(key => System.Idle.effective[key] > 0)
+        .map(key => ({timeout: System.Idle.effective[key], command: commands[key]}))
     delegate: IdleMonitor {
       required property var modelData
       timeout: modelData.timeout
