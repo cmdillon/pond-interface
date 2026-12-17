@@ -7,7 +7,7 @@ as default) makes only pairing initiated by this connection use our prompts.
 import json
 import os
 import re
-import subprocess
+import struct
 import sys
 from gi.repository import Gio, GLib
 
@@ -28,6 +28,14 @@ AGENT_XML = '''<node><interface name="org.bluez.Agent1">
 
 def emit(**message):
     print(json.dumps(message), flush=True)
+
+
+def unblock():
+    try:
+        with open('/dev/rfkill', 'wb', buffering=0) as rfkill:
+            rfkill.write(struct.pack('IBBBB', 0, 2, 3, 0, 0))
+    except OSError:
+        pass
 
 
 class Actions:
@@ -162,25 +170,6 @@ class Actions:
         self.call(job['path'], 'org.bluez.Device1', 'Connect', None,
                   lambda value, error: self.result(job, error))
 
-    def set_power(self, job, allow_unblock=True):
-        enabled = bool(job.get('enabled'))
-
-        def finished(value, error):
-            if (enabled and allow_unblock and error is not None
-                    and Gio.DBusError.get_remote_error(error) == 'org.bluez.Error.Blocked'):
-                try:
-                    subprocess.run(['rfkill', 'unblock', 'bluetooth'], check=True, timeout=3)
-                except (OSError, subprocess.SubprocessError) as failure:
-                    self.result(job, failure)
-                    return
-                self.set_power(job, allow_unblock=False)
-                return
-            self.result(job, error)
-
-        self.call(job['path'], 'org.freedesktop.DBus.Properties', 'Set',
-                  GLib.Variant('(ssv)', ('org.bluez.Adapter1', 'Powered',
-                                         GLib.Variant('b', enabled))), finished)
-
     def command(self, job):
         action = job.get('action')
         if action == 'answer':
@@ -203,7 +192,12 @@ class Actions:
                 self.result(job, 'Bluetooth adapter unavailable')
                 return
             if action == 'power':
-                self.set_power(job)
+                if job.get('enabled'):
+                    unblock()
+                self.call(path, 'org.freedesktop.DBus.Properties', 'Set',
+                          GLib.Variant('(ssv)', ('org.bluez.Adapter1', 'Powered',
+                                               GLib.Variant('b', bool(job.get('enabled'))))),
+                          lambda value, error: self.result(job, error))
             else:
                 self.call(path, 'org.bluez.Adapter1',
                           'StartDiscovery' if action == 'scan-start' else 'StopDiscovery', None,
