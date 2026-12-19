@@ -356,8 +356,8 @@ Card {
 
   readonly property var icons: [
       { name: "Wi-Fi", icon: Wifi.State.statusIcon,
-        width: Wifi.State.statusIcon === "wifi.svg" ? 13.9972 : 14,
-        height: Wifi.State.statusIcon === "wifi.svg" ? 10.2141 : 14 },
+        width: Wifi.State.statusIcon.startsWith("wifi/signal-") ? 13.9972 : 14,
+        height: Wifi.State.statusIcon.startsWith("wifi/signal-") ? 10.2141 : 14 },
       ...(Bluetooth.State.showInSidebar ? [{ name: "Bluetooth", icon: "bluetooth/bluetooth.svg", width: 16, height: 16 }] : []),
       { name: "Sound", icon: "sound.svg", width: 14, height: 14 },
       { name: "Keep Awake", icon: "keep-awake.svg", width: 16, height: 16 },
