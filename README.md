@@ -12,7 +12,7 @@ This repo features the core interface elements of Pond:
 - Dialogs and modals
 - Wallpapers
 
-On Hyprland, install [Pond Spatial Overview](https://github.com/cmdillon/pond-spatial-overview) with its `./install` script and reload Pond. Super + O opens the spatial grid. Super + Shift + O opens the classic overview, which also serves as the fallback when the extension is unavailable.
+On Hyprland, install [Pond Spatial Overview](https://gitlab.com/cmdillon/pond-spatial-overview) with its `./install` script and reload Pond. Super + O opens the spatial grid. Super + Shift + O opens the classic overview, which also serves as the fallback when the extension is unavailable.
 
 ---
 
