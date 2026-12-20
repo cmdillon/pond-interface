@@ -104,11 +104,13 @@ Shell.Card {
     onColorsChanged: if (source.toString()) root.finishIconColor(colors[0])
   }
 
-  function windowIndex(workspaceId, items, index) {
+  function windowIndex(workspaceId, items, index, sourceIndex) {
     if (!dragSession.windowDrag || !dragSession.active)
       return index;
-    const sourceIndex = items.findIndex(w => w.winId === dragSession.source.windowData.winId);
-    const compact = index - (sourceIndex >= 0 && index > sourceIndex ? 1 : 0);
+    const srcIdx = sourceIndex !== undefined
+        ? sourceIndex
+        : items.findIndex(w => w.winId === dragSession.source.windowData.winId);
+    const compact = index - (srcIdx >= 0 && index > srcIdx ? 1 : 0);
     return compact + (dragSession.destination?.workspaceId === workspaceId
         && compact >= dragSession.destination.slot ? 1 : 0);
   }
@@ -319,13 +321,11 @@ Shell.Card {
                     workspaceList.contentY = Math.max(0, Math.min(top,
                         Math.max(workspaceList.contentY, top + height - workspaceList.height)));
                   }
-                  readonly property var windowItems: {
-                    try {
-                      return JSON.parse(expandedWorkspace.model.windowsJson || "[]");
-                    } catch (e) {
-                      return [];
-                    }
-                  }
+                  readonly property var windowItems:
+                      Shell.NiriMsg.workspaceWindows[Number(expandedWorkspace.model.workspaceId)] ?? []
+                  readonly property int draggedSourceIndex: dragSession.windowDrag
+                      ? windowItems.findIndex(w => w.winId === dragSession.source.windowData.winId)
+                      : -1
                   readonly property var activeWindowId: model.activeWindowId
                   property int windowStart: 0
                   property var firstWindowId: null
@@ -359,8 +359,8 @@ Shell.Card {
                       Number(expandedWorkspace.model.sidebarWorkspaceNumber) || 0
                   readonly property bool dragTarget: dragSession.windowDrag
                       && dragSession.destination?.workspaceId === Number(model.workspaceId)
-                  readonly property int remainingWindows: windowItems.filter(w =>
-                      !dragSession.windowDrag || w.winId !== dragSession.source.windowData.winId).length
+                  readonly property int remainingWindows:
+                      windowItems.length - (draggedSourceIndex >= 0 ? 1 : 0)
                   property real dragOffset: root.rowOffset(Number(model.workspaceId), workspaceNumber, model.outputName)
                   visible: matchesOutput
                   width: expandedColumn.width
@@ -448,7 +448,7 @@ Shell.Card {
                               && expandedWorkspace.windowItems.length === 0
                               && expandedWorkspace.model.isActive
                           readonly property int visualIndex: root.windowIndex(Number(expandedWorkspace.model.workspaceId),
-                              expandedWorkspace.windowItems, index)
+                              expandedWorkspace.windowItems, index, expandedWorkspace.draggedSourceIndex)
                           readonly property bool translucentDropTarget: Shell.Theme.translucent && expandedWorkspace.dragTarget
                               && visualIndex === dragSession.destination?.slot
 
@@ -778,13 +778,8 @@ Shell.Card {
           readonly property int displayNumber: workspaceNumber > 0
               ? workspaceNumber
               : (Number(collapsedWorkspace.model.sidebarRowOrdinal) || 0) + 1
-          readonly property var windowItems: {
-            try {
-              return JSON.parse(collapsedWorkspace.model.windowsJson || "[]");
-            } catch (e) {
-              return [];
-            }
-          }
+          readonly property var windowItems:
+              Shell.NiriMsg.workspaceWindows[Number(collapsedWorkspace.model.workspaceId)] ?? []
           readonly property int activeHeight:
               Shell.Theme.workspaceCollapsedHeaderHeight
               + windowItems.length * Shell.Theme.workspaceCollapsedControlPitch

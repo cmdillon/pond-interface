@@ -87,20 +87,25 @@ Singleton {
     setStyle(validStyles[(idx + 1) % validStyles.length]);
   }
 
+  readonly property var _toplevelByAddr: {
+    const map = {};
+    const list = Hyprland.toplevels ? Hyprland.toplevels.values : [];
+    for (let i = 0; i < list.length; i++) {
+      const ht = list[i];
+      if (ht && ht.address)
+        map[_normAddr(ht.address)] = ht.wayland || null;
+    }
+    return map;
+  }
+
   function _normAddr(addr) {
-    return String(addr || "").replace(/^0x/i, "").toLowerCase();
+    const s = String(addr || "");
+    return (s.startsWith("0x") || s.startsWith("0X") ? s.slice(2) : s).toLowerCase();
   }
 
   function waylandToplevelFor(address) {
     const target = _normAddr(address);
-    if (!target) return null;
-    const list = Hyprland.toplevels ? Hyprland.toplevels.values : [];
-    for (let i = 0; i < list.length; i++) {
-      const ht = list[i];
-      if (ht && _normAddr(ht.address) === target)
-        return ht.wayland || null;
-    }
-    return null;
+    return target ? (_toplevelByAddr[target] ?? null) : null;
   }
 
   function allWindowsMru() {
@@ -248,7 +253,8 @@ Singleton {
   function openOverview(spatial = false) {
     Hyprland.refreshToplevels();
     Shell.NiriMsg.refresh();
-    _syncSwitcherModel();
+    if (!spatial)
+      _syncSwitcherModel();
     targetOutputName = Shell.NiriMsg.focusedOutputName || Shell.Displays.primary || "";
     const focusedWs = Shell.NiriMsg.workspaces.find(w => w.isFocused) || Shell.NiriMsg.workspaces[0];
     stageWorkspaceId = focusedWs ? focusedWs.id : 1;

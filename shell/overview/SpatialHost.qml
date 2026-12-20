@@ -19,6 +19,7 @@ Loader {
       ? Appearance.State.wallpaperUrl : ""
   readonly property Component preview: Component {
     ScreencopyView {
+      // The capture size also sets the displayed size. The grid handles zoom.
       constraintSize: parent.bounds
       captureSource: parent.windowData ? Overview.State.waylandToplevelFor(parent.windowData.address) : null
       live: true

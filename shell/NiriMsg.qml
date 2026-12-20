@@ -24,6 +24,10 @@ Singleton {
   property bool _workspaceLauncherOpen: false
   property var _windows: ({})
   property var _appInfoCache: ({})
+  property var _hicolorCache: ({})
+  property var workspaceWindows: ({})
+  property var _workspaceJsonById: ({})
+  property var _workspacesById: ({})
   property ListModel workspaceRows: ListModel {}
 
   // Additive Hyprland state consumed by shell/zones/.
@@ -38,6 +42,8 @@ Singleton {
   property int _dialogEventSeq: 0
   property int _snapshotDialogSeq: 0
   property bool _refreshPending: false
+  property bool _devicesDirty: true
+  property bool _snapshotIncludesDevices: false
   property bool _hasSnapshot: false
   property int _lastFocusedWorkspaceId: -1
 
@@ -131,12 +137,13 @@ Singleton {
   }
 
   function onFocusedOutput(workspaceId) {
-    return workspaces.some(w => w.id === workspaceId && w.output === focusedOutputName);
+    const ws = _workspacesById[workspaceId];
+    return !!ws && ws.output === focusedOutputName;
   }
 
   function openLauncher(workspaceId) {
     const wsId = Number(workspaceId);
-    const workspace = workspaces.find(w => w.id === wsId);
+    const workspace = _workspacesById[wsId];
     if (!workspace) return;
     if (workspace.isFocused) {
       Quickshell.execDetached(["vicinae", "open"]);
@@ -174,7 +181,7 @@ Singleton {
 
   function showWindowOverview(id, done) {
     const win = _windows[id];
-    const workspace = workspaces.find(w => w.id === win?.workspaceId);
+    const workspace = win ? _workspacesById[win.workspaceId] : null;
     if (!workspace || dragOrigin)
       return false;
     dragOrigin = Object.assign({}, win, {
@@ -277,6 +284,7 @@ Singleton {
     onConnectedChanged: {
       if (connected) {
         reconnectTimer.stop();
+        root._devicesDirty = true;
         root.refresh();
       } else if (root._socket2Path !== "") {
         reconnectTimer.restart();
@@ -296,7 +304,7 @@ Singleton {
 
   Timer {
     id: refreshDebounce
-    interval: 25
+    interval: 12
     onTriggered: root._runSnapshot()
   }
 
@@ -327,6 +335,7 @@ Singleton {
         keyboardLayoutIndex = 0;
         keyboardLayoutSwitched();
       }
+      _devicesDirty = true;
       refresh();
       return;
     }
@@ -363,14 +372,19 @@ Singleton {
     }
 
     switch (eventName) {
+      case "monitoradded":
+      case "monitoraddedv2":
+      case "monitorremoved":
+      case "configreloaded":
+        _devicesDirty = true;
+        refresh();
+        break;
       case "workspace":
       case "workspacev2":
       case "focusedmon":
       case "focusedmonv2":
       case "activewindow":
       case "activewindowv2":
-      case "openwindow":
-      case "closewindow":
       case "movewindow":
       case "movewindowv2":
       case "createworkspace":
@@ -383,12 +397,8 @@ Singleton {
       case "changefloatingmode":
       case "fullscreen":
       case "urgent":
-      case "monitoradded":
-      case "monitoraddedv2":
-      case "monitorremoved":
       case "windowtitle":
       case "windowtitlev2":
-      case "configreloaded":
         refresh();
         break;
     }
@@ -402,20 +412,19 @@ Singleton {
     }
     _refreshPending = false;
     _snapshotDialogSeq = _dialogEventSeq;
+    _snapshotIncludesDevices = _devicesDirty;
+    _devicesDirty = false;
+    snapshotProc.command = [
+      "hyprctl", "--batch",
+      _snapshotIncludesDevices
+          ? "j/monitors;j/workspaces;j/clients;j/activewindow;j/devices"
+          : "j/monitors;j/workspaces;j/clients;j/activewindow"
+    ];
     snapshotProc.running = true;
   }
 
   Process {
     id: snapshotProc
-    command: [
-      "sh", "-c",
-      "printf '{\"monitors\":%s,\"workspaces\":%s,\"clients\":%s,\"activewindow\":%s,\"devices\":%s}\\n' "
-      + "\"$(hyprctl -j monitors 2>/dev/null || echo '[]')\" "
-      + "\"$(hyprctl -j workspaces 2>/dev/null || echo '[]')\" "
-      + "\"$(hyprctl -j clients 2>/dev/null || echo '[]')\" "
-      + "\"$(hyprctl -j activewindow 2>/dev/null || echo '{}')\" "
-      + "\"$(hyprctl -j devices 2>/dev/null || echo '{}')\""
-    ]
     stdout: StdioCollector {
       onStreamFinished: root._applySnapshot(this.text)
     }
@@ -427,21 +436,33 @@ Singleton {
     }
   }
 
+  function _parseJsonPart(text, fallback) {
+    if (!text) return fallback;
+    try { return JSON.parse(text); } catch (e) { return fallback; }
+  }
+
   function _applySnapshot(raw) {
     if (!raw || !raw.trim()) return;
-    let data;
-    try {
-      data = JSON.parse(raw);
-    } catch (e) {
-      console.warn("pond: bad hyprctl snapshot:", e);
+    const parts = raw.split("\n\n\n");
+    let monList, wsList, clientList, activeClient, devices = null;
+    if (parts.length >= 4) {
+      monList = _parseJsonPart(parts[0], null);
+      wsList = _parseJsonPart(parts[1], null);
+      clientList = _parseJsonPart(parts[2], null);
+      const activeRaw = _parseJsonPart(parts[3], null);
+      if (!Array.isArray(monList) || !Array.isArray(wsList) || !Array.isArray(clientList)) {
+        console.warn("pond: bad hyprctl batch snapshot");
+        if (_snapshotIncludesDevices) _devicesDirty = true;
+        return;
+      }
+      activeClient = activeRaw && activeRaw.address ? activeRaw : null;
+      if (parts.length >= 5)
+        devices = _parseJsonPart(parts[4], null);
+    } else {
+      console.warn("pond: unexpected hyprctl batch part count:", parts.length);
+      if (_snapshotIncludesDevices) _devicesDirty = true;
       return;
     }
-
-    const monList = Array.isArray(data.monitors) ? data.monitors : [];
-    const wsList = Array.isArray(data.workspaces) ? data.workspaces : [];
-    const clientList = Array.isArray(data.clients) ? data.clients : [];
-    const activeClient = data.activewindow && data.activewindow.address ? data.activewindow : null;
-    const devices = data.devices || {};
 
     // Update monitors map
     const monMap = {};
@@ -476,20 +497,24 @@ Singleton {
     }
     monitors = monMap;
 
-    // Update keyboard layouts from main keyboard
-    const keyboards = Array.isArray(devices.keyboards) ? devices.keyboards : [];
-    const mainKb = keyboards.find(kb => kb.main) || keyboards[0];
-    if (mainKb) {
-      const layoutCodes = String(mainKb.layout || "").split(",").map(s => s.trim()).filter(Boolean);
-      const activeName = String(mainKb.active_keymap || "");
-      if (layoutCodes.length > 1) {
-        const activeIdx = Math.max(0, Number(mainKb.active_layout_index || 0));
-        keyboardLayouts = layoutCodes;
-        keyboardLayoutIndex = activeIdx;
-      } else if (activeName) {
-        keyboardLayouts = [activeName];
-        keyboardLayoutIndex = 0;
+    // Update keyboard layouts from main keyboard when fetched
+    if (devices) {
+      const keyboards = Array.isArray(devices.keyboards) ? devices.keyboards : [];
+      const mainKb = keyboards.find(kb => kb.main) || keyboards[0];
+      if (mainKb) {
+        const layoutCodes = String(mainKb.layout || "").split(",").map(s => s.trim()).filter(Boolean);
+        const activeName = String(mainKb.active_keymap || "");
+        if (layoutCodes.length > 1) {
+          const activeIdx = Math.max(0, Number(mainKb.active_layout_index || 0));
+          keyboardLayouts = layoutCodes;
+          keyboardLayoutIndex = activeIdx;
+        } else if (activeName) {
+          keyboardLayouts = [activeName];
+          keyboardLayoutIndex = 0;
+        }
       }
+    } else if (_snapshotIncludesDevices) {
+      _devicesDirty = true;
     }
 
     // Map live windows (skip hidden/unmapped and special workspaces with id < 1)
@@ -624,6 +649,9 @@ Singleton {
       const outputOrder = a.output.localeCompare(b.output);
       return outputOrder !== 0 ? outputOrder : a.idx - b.idx;
     });
+    const byId = {};
+    for (let i = 0; i < list.length; i++) byId[list[i].id] = list[i];
+    _workspacesById = byId;
     workspaces = list;
 
     // Mirror Pond's empty-workspace launcher behavior on explicit workspace switch
@@ -695,39 +723,25 @@ Singleton {
   }
 
   function _hicolorIcon(name) {
+    if (!name || name.charAt(0) === "/")
+      return "";
+    if (_hicolorCache[name] !== undefined)
+      return _hicolorCache[name];
     const dataHome = Quickshell.env("XDG_DATA_HOME") || Quickshell.env("HOME") + "/.local/share";
     const dataDirs = (Quickshell.env("XDG_DATA_DIRS") || "/usr/local/share:/usr/share").split(":");
     for (const dir of [dataHome, ...dataDirs]) {
       for (const size of ["scalable", "512x512", "256x256", "128x128", "64x64", "48x48"]) {
         const path = dir + "/icons/hicolor/" + size + "/apps/" + name
             + (size === "scalable" ? ".svg" : ".png");
-        if (Quickshell.iconPath(path, true))
-          return "file://" + path;
+        if (Quickshell.iconPath(path, true)) {
+          const url = "file://" + path;
+          _hicolorCache[name] = url;
+          return url;
+        }
       }
     }
+    _hicolorCache[name] = "";
     return "";
-  }
-
-  function _wsIdxOf(wsId) {
-    for (const ws of workspaces)
-      if (ws.id === wsId) return ws.idx;
-    return 999;
-  }
-
-  function _compareWindows(a, b) {
-    const ws = _wsIdxOf(a.workspaceId) - _wsIdxOf(b.workspaceId);
-    if (ws !== 0) return ws;
-    const sa = _slotOrder[a.id];
-    const sb = _slotOrder[b.id];
-    if (sa !== undefined && sb !== undefined && sa !== sb) return sa - sb;
-    // Group visually left-to-right by zone column, keeping stacked windows stable by id.
-    const colA = Math.round(a.x / 80);
-    const colB = Math.round(b.x / 80);
-    if (colA !== colB) return colA - colB;
-    const rowA = Math.round(a.y / 80);
-    const rowB = Math.round(b.y / 80);
-    if (rowA !== rowB) return rowA - rowB;
-    return a.id - b.id;
   }
 
   function _recompute() {
@@ -737,31 +751,68 @@ Singleton {
       occupied[_windows[id].workspaceId] = true;
 
     let changed = false;
-    const anno = workspaces.map(w => {
+    const anno = new Array(workspaces.length);
+    for (let i = 0; i < workspaces.length; i++) {
+      const w = workspaces[i];
       const has = !!occupied[w.id];
-      if (has !== w.hasWindows) changed = true;
-      return Object.assign({}, w, { hasWindows: has });
-    });
-    if (changed) workspaces = anno;
+      if (has !== w.hasWindows) {
+        changed = true;
+        anno[i] = Object.assign({}, w, { hasWindows: has });
+      } else {
+        anno[i] = w;
+      }
+    }
+    const wsIdxMap = {};
+    if (changed) {
+      const byId = {};
+      for (let i = 0; i < anno.length; i++) {
+        byId[anno[i].id] = anno[i];
+        wsIdxMap[anno[i].id] = anno[i].idx;
+      }
+      _workspacesById = byId;
+      workspaces = anno;
+    } else {
+      for (let i = 0; i < anno.length; i++)
+        wsIdxMap[anno[i].id] = anno[i].idx;
+    }
 
     const list = [];
     for (const id in _windows)
       list.push(_windows[id]);
-    list.sort(_compareWindows);
+    list.sort((a, b) => {
+      const wa = wsIdxMap[a.workspaceId] ?? 999;
+      const wb = wsIdxMap[b.workspaceId] ?? 999;
+      if (wa !== wb) return wa - wb;
+      const sa = _slotOrder[a.id];
+      const sb = _slotOrder[b.id];
+      if (sa !== undefined && sb !== undefined && sa !== sb) return sa - sb;
+      // Group visually left-to-right by zone column, keeping stacked windows stable by id.
+      const colA = Math.round(a.x / 80);
+      const colB = Math.round(b.x / 80);
+      if (colA !== colB) return colA - colB;
+      const rowA = Math.round(a.y / 80);
+      const rowB = Math.round(b.y / 80);
+      if (rowA !== rowB) return rowA - rowB;
+      return a.id - b.id;
+    });
 
     const windowsByWorkspace = {};
-    for (const w of list) {
-      if (!windowsByWorkspace[w.workspaceId])
-        windowsByWorkspace[w.workspaceId] = [];
-      windowsByWorkspace[w.workspaceId].push(w);
+    for (let i = 0; i < list.length; i++) {
+      const w = list[i];
+      let bucket = windowsByWorkspace[w.workspaceId];
+      if (!bucket) windowsByWorkspace[w.workspaceId] = bucket = [];
+      bucket.push(w);
     }
 
     const byOutput = {};
-    for (const ws of anno) {
+    const outputHasWindows = {};
+    for (let i = 0; i < anno.length; i++) {
+      const ws = anno[i];
       const outputName = ws.output || "";
-      if (!byOutput[outputName])
-        byOutput[outputName] = [];
-      byOutput[outputName].push(ws);
+      let bucket = byOutput[outputName];
+      if (!bucket) byOutput[outputName] = bucket = [];
+      bucket.push(ws);
+      if (ws.hasWindows) outputHasWindows[outputName] = true;
     }
 
     const included = {};
@@ -805,25 +856,39 @@ Singleton {
     const rows = [];
     const rowOrdinals = {};
     const workspaceNumbers = {};
-    for (const ws of anno) {
+    const nextWsWindows = {};
+    const nextWsJson = {};
+    let wsWindowsChanged = false;
+    for (let i = 0; i < anno.length; i++) {
+      const ws = anno[i];
       if (!included[ws.id])
         continue;
 
       const wsWindows = windowsByWorkspace[ws.id] || [];
-      const windowRecords = [];
+      const windowRecords = new Array(wsWindows.length);
 
-      for (const w of wsWindows) {
+      for (let wi = 0; wi < wsWindows.length; wi++) {
+        const w = wsWindows[wi];
         const info = _appInfo(w.appId);
         const agent = _agents[w.pid];
         const dotState = !agent?.state ? "" : agent.state === "blocked" ? "attention"
             : agent.state === "working" || agent.state === "unread" ? agent.state : "read";
-        windowRecords.push({
+        windowRecords[wi] = {
           winId: w.id,
           iconName: info.iconName,
           iconSource: dotState ? "" : info.iconSource,
           dotState: dotState,
           loaderVariant: w.id % 4 + 1
-        });
+        };
+      }
+
+      const json = JSON.stringify(windowRecords);
+      nextWsJson[ws.id] = json;
+      if (_workspaceJsonById[ws.id] === json && workspaceWindows[ws.id] !== undefined) {
+        nextWsWindows[ws.id] = workspaceWindows[ws.id];
+      } else {
+        nextWsWindows[ws.id] = windowRecords;
+        wsWindowsChanged = true;
       }
 
       const outputName = ws.output || "";
@@ -842,23 +907,44 @@ Singleton {
         outputName: outputName,
         isActive: !!ws.isActive,
         isCreationRow: creationRow,
-        outputHasWindows: byOutput[outputName].some(workspace => workspace.hasWindows),
+        outputHasWindows: !!outputHasWindows[outputName],
         activeWindowId: ws.activeWindowId ?? -1,
-        windowsJson: JSON.stringify(windowRecords),
+        windowsJson: json,
         sidebarRowOrdinal: rowOrdinal,
         sidebarWorkspaceNumber: workspaceNumber
       });
     }
 
-    _syncModel(workspaceRows, rows, "workspaceId");
+    if (!wsWindowsChanged) {
+      for (const id in workspaceWindows) {
+        if (nextWsWindows[id] === undefined) {
+          wsWindowsChanged = true;
+          break;
+        }
+      }
+    }
+    _workspaceJsonById = nextWsJson;
+    if (wsWindowsChanged)
+      workspaceWindows = nextWsWindows;
+
+    _syncModel(workspaceRows, rows, "workspaceId", [
+      "workspaceId", "outputName", "isActive", "isCreationRow",
+      "outputHasWindows", "activeWindowId", "windowsJson",
+      "sidebarRowOrdinal", "sidebarWorkspaceNumber"
+    ]);
   }
 
-  function _syncModel(model, desired, identityKey) {
+  function _syncModel(model, desired, identityKey, keys) {
+    const keyList = keys || (desired.length ? Object.keys(desired[0]) : []);
     for (let i = 0; i < desired.length; i++) {
       const d = desired[i];
       let j = -1;
-      for (let s = i; s < model.count; s++) {
-        if (model.get(s)[identityKey] === d[identityKey]) { j = s; break; }
+      if (i < model.count && model.get(i)[identityKey] === d[identityKey]) {
+        j = i;
+      } else {
+        for (let s = i + 1; s < model.count; s++) {
+          if (model.get(s)[identityKey] === d[identityKey]) { j = s; break; }
+        }
       }
       if (j === -1) {
         model.insert(i, d);
@@ -867,9 +953,11 @@ Singleton {
       if (j !== i)
         model.move(j, i, 1);
       const cur = model.get(i);
-      for (const key of Object.keys(d))
+      for (let k = 0; k < keyList.length; k++) {
+        const key = keyList[k];
         if (cur[key] !== d[key])
           model.setProperty(i, key, d[key]);
+      }
     }
     while (model.count > desired.length)
       model.remove(model.count - 1);

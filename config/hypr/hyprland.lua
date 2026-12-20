@@ -134,11 +134,11 @@ hl.animation({ leaf = "layersOut",     enabled = true, speed = 1.5,  bezier = "q
 
 -- Same signed coordinates as shell/WorkspaceGrid.js. Keep existing IDs 1–512
 -- in row zero. Vacant cells need no state, even across a config reload.
+local function signed1024(n) return n >= 512 and n - 1024 or n end
 local function gridNeighbor(id, dx, dy)
-    local function signed(n) return n >= 512 and n - 1024 or n end
     if not id or id < 1 or id > 1024 * 1024 then return end
-    local x = signed((id - 1) % 1024) + dx
-    local y = signed((id - 1) // 1024) + dy
+    local x = signed1024((id - 1) % 1024) + dx
+    local y = signed1024((id - 1) // 1024) + dy
     if x < -512 or x >= 512 or y < -512 or y >= 512 then return end
     return 1 + x % 1024 + (y % 1024) * 1024
 end
@@ -171,12 +171,13 @@ end
 
 -- Lock the axis at gesture start. Accumulate signed motion so reversing or
 -- cancelling a swipe doesn't create a workspace.
-local function overviewVisible()
+local function overviewVisible(closingAddress)
     for _, layer in ipairs(hl.get_layers({ namespace = "pond-overview" })) do
-        if layer.mapped then return true end
+        if layer.mapped and layer.address ~= closingAddress then return true end
     end
     return false
 end
+local overviewOpen = overviewVisible()
 
 local function gridGesture(axis, direction)
     local distance, inOverview
@@ -184,7 +185,7 @@ local function gridGesture(axis, direction)
         fingers = 3,
         direction = direction,
         action = {
-            start = function() distance, inOverview = 0, overviewVisible() end,
+            start = function() distance, inOverview = 0, overviewOpen end,
             update = function(event)
                 distance = distance + event.delta[axis]
             end,
@@ -195,7 +196,7 @@ local function gridGesture(axis, direction)
                 local threshold = hl.get_config("gestures.workspace_swipe_distance")
                     * hl.get_config("gestures.workspace_swipe_cancel_ratio")
                 if math.abs(distance) < math.min(60, threshold) then return end
-                if inOverview ~= overviewVisible() then return end
+                if inOverview ~= overviewOpen then return end
                 local step = distance > 0 and 1 or -1
                 if hl.get_config("gestures.workspace_swipe_invert") then step = -step end
                 if inOverview then
@@ -349,6 +350,23 @@ hl.bind(mainMod .. " + Down",  hl.dsp.focus({ direction = "down" }))
 -- Spatial overview, classic overview and MRU window switcher
 hl.bind(mainMod .. " + O", hl.dsp.exec_cmd(shellCmd .. " ipc call overview spatial"))
 hl.bind(mainMod .. " + SHIFT + O", hl.dsp.exec_cmd(shellCmd .. " ipc call overview toggle"))
+-- Let overview previews handle middle-click themselves while the layer is open.
+local middleOverview = hl.bind("mouse:274", hl.dsp.exec_cmd(shellCmd .. " ipc call overview spatial"))
+middleOverview:set_enabled(not overviewOpen)
+hl.on("layer.opened", function(layer)
+    if layer.namespace == "pond-overview" then
+        overviewOpen = true
+        middleOverview:set_enabled(false)
+    end
+end)
+hl.on("layer.closed", function(layer)
+    -- The closing layer is still mapped during this callback.
+    if layer.namespace == "pond-overview" then
+        overviewOpen = overviewVisible(layer.address)
+        middleOverview:set_enabled(not overviewOpen)
+    end
+end)
+
 hl.gesture({
     fingers = 4, direction = "up",
     action = { finish = function(event)
