@@ -7,6 +7,7 @@ FocusScope {
   property var options: []
   property real maximumHeight: 256
   property string currentValue
+  property bool actionMenu: false
   signal selected(string value)
   signal dismissed
   function pick(option) { if (!option.disabled) selected(String(option.value)); }
@@ -26,7 +27,7 @@ FocusScope {
       x: 8; y: 8; width: parent.width - 16; height: parent.height - 16
       model: root.options
       focus: true; keyNavigationEnabled: true
-      currentIndex: Math.max(0, root.options.findIndex(o => String(o.value) === root.currentValue))
+      currentIndex: root.actionMenu ? 0 : Math.max(0, root.options.findIndex(o => String(o.value) === root.currentValue))
       onCurrentIndexChanged: positionViewAtIndex(currentIndex, ListView.Contain)
       Component.onCompleted: positionViewAtIndex(currentIndex, ListView.Contain)
       function step(move) {
@@ -48,7 +49,10 @@ FocusScope {
         required property int index
         objectName: "displayOption" + modelData.value
         width: list.width; height: modelData.separator ? 9 : 40; radius: 12
-        color: !modelData.disabled && (hover.hovered || (list.activeFocus && list.currentIndex === index) || String(modelData.value) === root.currentValue) ? Shell.PanelStyle.rowHover : "transparent"
+        readonly property bool highlighted: root.actionMenu
+            ? list.currentIndex === index
+            : hover.hovered || (list.activeFocus && list.currentIndex === index) || String(modelData.value) === root.currentValue
+        color: !modelData.disabled && highlighted ? Shell.PanelStyle.rowHover : "transparent"
         Accessible.role: modelData.separator ? Accessible.Separator : Accessible.MenuItem; Accessible.name: modelData.label
         Accessible.checked: !!modelData.checked
         Accessible.onPressAction: root.pick(modelData)
@@ -72,7 +76,12 @@ FocusScope {
           width: parent.width - 24; height: 1
           color: Shell.Theme.sidebarDivider
         }
-        HoverHandler { id: hover; cursorShape: option.modelData.disabled ? Qt.ArrowCursor : Qt.PointingHandCursor }
+        HoverHandler {
+          id: hover
+          cursorShape: option.modelData.disabled ? Qt.ArrowCursor : Qt.PointingHandCursor
+          onHoveredChanged: if (hovered && root.actionMenu && !option.modelData.disabled)
+            list.currentIndex = option.index
+        }
         TapHandler { onTapped: root.pick(option.modelData) }
       }
     }

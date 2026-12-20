@@ -167,6 +167,8 @@ ShellRoot {
     function close() { Settings.State.close(); }
   }
 
+  DesktopMenu { id: desktopMenu }
+
   Variants {
     model: Quickshell.screens
     delegate: Scope {
@@ -176,6 +178,15 @@ ShellRoot {
         custom: Appearance.State.wallpaperMode === "custom"
         dimmed: Theme.translucent
         imageSource: Appearance.State.wallpaperUrl
+
+        // The shared wallpaper window normally has an empty input region.
+        mask: Region { item: desktopPointer }
+        MouseArea {
+          id: desktopPointer
+          anchors.fill: parent
+          acceptedButtons: Qt.RightButton
+          onClicked: mouse => desktopMenu.open(modelData, mouse.x, mouse.y)
+        }
       }
       Updates.DesktopBadge { menuScreen: modelData }
       Settings.Window { menuScreen: modelData }
