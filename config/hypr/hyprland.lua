@@ -54,7 +54,7 @@ hl.on("hyprland.start", function()
     -- Polkit authentication is handled natively by Pond's Quickshell Polkit.Window on WlrLayer.Overlay
     -- (so password prompts appear directly over Settings/Updates without hiding them).
     -- hl.exec_cmd("systemctl --user start hyprpolkitagent.service || /usr/lib/hyprpolkitagent/hyprpolkitagent")
-    hl.exec_cmd(shellCmd)
+    hl.exec_cmd("systemctl --user start pond-hypr.service || " .. shellCmd)
 end)
 
 -----------------------
@@ -122,6 +122,7 @@ hl.config({
         touchpad = {
             tap_to_click   = true,
             natural_scroll = true,
+            disable_while_typing = false,
         },
     },
 })
@@ -324,7 +325,7 @@ hl.layer_rule({
 
 -- Applications & Pond Shell
 hl.bind(mainMod .. " + Return", hl.dsp.exec_cmd("kitty"))
-hl.bind(mainMod .. " + E",      hl.dsp.exec_cmd("nautilus"))
+hl.bind(mainMod .. " + E",      hl.dsp.exec_cmd("luciole"))
 hl.bind(mainMod .. " + I",      hl.dsp.exec_cmd("gtk-launch $(xdg-settings get default-web-browser)"))
 hl.bind(mainMod .. " + Space",  hl.dsp.exec_cmd("/usr/bin/vicinae toggle"))
 hl.bind(mainMod .. " + V",      hl.dsp.exec_cmd("/usr/bin/vicinae vicinae://launch/clipboard/history?toggle=true"))

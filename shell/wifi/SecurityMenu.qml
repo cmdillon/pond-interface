@@ -3,22 +3,14 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as Controls
 import ".."
+import "." as Wifi
 
 Item {
   id: root
   property bool open: false
   property Item anchorItem
   property string currentMode: "wpa-psk"
-  readonly property var securityOptions: [
-    { label: "Open (No password)", mode: "open" },
-    { label: "Enhanced Open (OWE)", mode: "owe" },
-    { label: "WPA Personal (Legacy)", mode: "wpa" },
-    { label: "WPA2 Personal", mode: "wpa2" },
-    { label: "WPA2/WPA3 Personal", mode: "wpa-psk" },
-    { label: "WPA3 Personal Only", mode: "sae" },
-    { label: "WPA2/3 Enterprise", mode: "wpa-eap" },
-    { label: "WEP Key (Legacy)", mode: "wep" }
-  ]
+  readonly property var securityOptions: Wifi.State.securityOptions
   property var options: securityOptions
   signal selected(string label, string mode)
   signal dismissed()

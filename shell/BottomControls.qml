@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 import "audio" as Audio
+import "bluetooth" as Bluetooth
 import "settings/system" as System
 import "updates" as Updates
 import "wifi" as Wifi
@@ -12,11 +13,17 @@ Card {
   signal collapseClicked
   readonly property real widthProgress: Theme.collapseWidth(collapseProgress)
   readonly property real heightProgress: Theme.collapseHeight(collapseProgress)
-  width: Theme.lerp(156, 48, widthProgress)
-  height: Theme.lerp(openExpandedHeight, 8 + icons.length * 40, heightProgress)
+  // Preserve the original six-button row's pitch as optional controls come and go.
+  readonly property int inset: 4
+  readonly property real horizontalPitch: (Theme.sidebarCardExpandedWidth - 2 * inset) / 6
+  readonly property int verticalPitch: Theme.sidebarCardCollapsedWidth - 2 * inset
+  readonly property int expandedWidth: Math.round(2 * inset + icons.length * horizontalPitch)
+  width: Theme.lerp(expandedWidth, Theme.sidebarCardCollapsedWidth, widthProgress)
+  height: Theme.lerp(openExpandedHeight, 2 * inset + icons.length * verticalPitch, heightProgress)
   contentClipped: false
   radius: Theme.translucent ? Theme.lerp(12, 16, heightProgress) : Theme.sidebarCardRadius
 
+  property bool bluetoothOpen: false
   property bool wifiOpen: false
   property bool soundOpen: false
   property bool powerOpen: false
@@ -43,6 +50,7 @@ Card {
       : awakeButtonHovered && collapseProgress <= 0.001 ? "awake"
       : updatesDrawerRequested ? "updates" : ""
   signal awakeOptionsRequested
+  signal bluetoothClicked
   signal wifiClicked
   signal powerClicked
   signal settingsClicked
@@ -129,7 +137,7 @@ Card {
     z: 2
     x: 12
     y: 4
-    width: 132
+    width: root.expandedWidth - 2 * x
     height: 32
     externalValue: Audio.State.outputVolume
     muted: Audio.State.outputMuted
@@ -196,7 +204,7 @@ Card {
   Behavior on height {
     // Hover expansion needs its short local animation, but the sidebar
     // collapse is already animated by collapseProgress. Letting both animate
-    // the same height makes the card shell trail behind the five moving
+    // the same height makes the card shell trail behind the moving
     // controls during the horizontal-to-vertical transition.
     enabled: root.collapseProgress <= 0.001
     NumberAnimation {
@@ -347,14 +355,15 @@ Card {
   }
 
   readonly property var icons: [
-      { icon: Wifi.State.statusIcon,
+      { name: "Wi-Fi", icon: Wifi.State.statusIcon,
         width: Wifi.State.statusIcon === "wifi.svg" ? 13.9972 : 14,
         height: Wifi.State.statusIcon === "wifi.svg" ? 10.2141 : 14 },
-      { icon: "sound.svg", width: 14, height: 14 },
-      { icon: "keep-awake.svg", width: 16, height: 16 },
-      { icon: "settings.svg", width: 13.6667, height: 11.9167 },
-      { icon: "settings/power.svg", width: 17, height: 17 },
-      { icon: "", width: 10.1572, height: 12.3327 }
+      ...(Bluetooth.State.showInSidebar ? [{ name: "Bluetooth", icon: "bluetooth/bluetooth.svg", width: 16, height: 16 }] : []),
+      { name: "Sound", icon: "sound.svg", width: 14, height: 14 },
+      { name: "Keep Awake", icon: "keep-awake.svg", width: 16, height: 16 },
+      { name: "Settings", icon: "settings.svg", width: 13.6667, height: 11.9167 },
+      { name: "Power", icon: "settings/power.svg", width: 17, height: 17 },
+      { name: "Collapse", icon: "", width: 10.1572, height: 12.3327 }
   ]
   Repeater {
     model: root.icons.length * 2 - 1
@@ -363,54 +372,55 @@ Card {
       required property int index
       readonly property bool vertical: index >= root.icons.length
       readonly property int slot: index % root.icons.length
-      readonly property bool isCollapse: slot === root.icons.length - 1
+      readonly property bool isCollapse: name === "Collapse"
+      readonly property string name: modelData.name
       readonly property var modelData: root.icons[slot]
       opacity: !vertical && isCollapse ? 1
           : vertical ? (root.collapsed ? Theme.clamp01((y + 8) / 12) : 0)
           : Theme.clamp01((x + 8) / 12)
       visible: opacity > 0.001
-      readonly property real pitch: (Theme.sidebarCardExpandedWidth - 8) / root.icons.length
-      x: vertical ? 4 : 4 + pitch * (slot - (root.icons.length - 1) * root.widthProgress)
-      y: vertical ? root.height - 44 - (root.icons.length - 1 - slot) * 40 : root.height - 44
-      width: vertical ? 40 : Theme.lerp(pitch, 40, root.widthProgress)
-      height: 40
+      x: root.inset + (vertical ? 0 : root.horizontalPitch * (slot - (root.icons.length - 1) * root.widthProgress))
+      y: root.height - root.inset - height - (vertical ? (root.icons.length - 1 - slot) * root.verticalPitch : 0)
+      width: vertical ? root.verticalPitch : Theme.lerp(root.horizontalPitch, root.verticalPitch, root.widthProgress)
+      height: root.verticalPitch
       enabled: opacity > 0.5
       onHoveredChanged: {
-        if (slot === 0) root.wifiButtonHovered = hovered;
-        else if (slot === 1) root.soundButtonHovered = hovered;
-        else if (slot === 2) root.awakeButtonHovered = hovered;
-        else if (slot === 3) root.settingsButtonHovered = hovered;
+        if (name === "Wi-Fi") root.wifiButtonHovered = hovered;
+        else if (name === "Sound") root.soundButtonHovered = hovered;
+        else if (name === "Keep Awake") root.awakeButtonHovered = hovered;
+        else if (name === "Settings") root.settingsButtonHovered = hovered;
       }
-      readonly property bool selected: slot === 0 ? root.wifiOpen : slot === 1 ? root.soundOpen
-          : slot === 2 ? System.Idle.keepAwake : slot === 3 ? root.settingsOpen : slot === 4 && root.powerOpen
-      restingOpacity: selected || (slot === 1 && root.keyboardVolumeVisible)
+      readonly property bool selected: name === "Wi-Fi" ? root.wifiOpen
+          : name === "Bluetooth" ? root.bluetoothOpen : name === "Sound" ? root.soundOpen
+          : name === "Keep Awake" ? System.Idle.keepAwake : name === "Settings" ? root.settingsOpen : name === "Power" && root.powerOpen
+      restingOpacity: selected || (name === "Sound" && root.keyboardVolumeVisible)
           || (Theme.translucent && !root.soundSliderContentVisible) ? 1 : 0.6
       iconSource: modelData.icon ? Qt.resolvedUrl("assets/" + modelData.icon) : ""
       iconWidth: modelData.width
       iconHeight: modelData.height
       onClicked: {
-        if (slot === 0) root.wifiClicked();
-        else if (slot === 1) root.soundClicked();
-        else if (slot === 2) System.Idle.toggleKeepAwake();
-        else if (slot === 3) root.settingsClicked();
-        else if (slot === 4) root.powerClicked();
+        if (name === "Wi-Fi") root.wifiClicked();
+        else if (name === "Bluetooth") root.bluetoothClicked();
+        else if (name === "Sound") root.soundClicked();
+        else if (name === "Keep Awake") System.Idle.toggleKeepAwake();
+        else if (name === "Settings") root.settingsClicked();
+        else if (name === "Power") root.powerClicked();
         else root.collapseClicked();
       }
       TapHandler {
-        enabled: action.slot === 2
+        enabled: action.name === "Keep Awake"
         acceptedButtons: Qt.RightButton
         onTapped: root.awakeOptionsRequested()
       }
-      Accessible.description: slot === 2 ? System.Idle.statusText + ". Right-click for durations" : ""
-      Accessible.role: slot === 2 ? Accessible.CheckBox : Accessible.Button
-      Accessible.checked: slot === 2 && System.Idle.keepAwake
-      Accessible.name: slot === 0 ? "Wi-Fi" : slot === 1 ? "Sound"
-          : slot === 2 ? "Keep Awake" : slot === 3 ? "Settings" : slot === 4 ? "Power"
+      Accessible.description: name === "Keep Awake" ? System.Idle.statusText + ". Right-click for durations" : ""
+      Accessible.role: name === "Keep Awake" ? Accessible.CheckBox : Accessible.Button
+      Accessible.checked: name === "Keep Awake" && System.Idle.keepAwake
+      Accessible.name: !isCollapse ? name
           : root.collapseProgress < 0.5 ? "Collapse sidebar" : "Expand sidebar"
       Accessible.onPressAction: action.clicked()
 
       WheelHandler {
-        enabled: action.slot === 1
+        enabled: action.name === "Sound"
         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
         onWheel: event => Audio.State.adjustOutputVolume(
             (event.inverted ? -1 : 1) * event.angleDelta.y / 120 * 0.01)
@@ -419,23 +429,23 @@ Card {
       Rectangle {
         anchors.fill: parent
         z: -1
-        topLeftRadius: action.slot === 0 ? 12 : 4
-        topRightRadius: action.slot === 0 ? Theme.lerp(4, 12, root.collapseProgress)
+        topLeftRadius: action.name === "Wi-Fi" ? 12 : 4
+        topRightRadius: action.name === "Wi-Fi" ? Theme.lerp(4, 12, root.collapseProgress)
             : action.isCollapse ? Theme.lerp(12, 4, root.collapseProgress) : 4
-        bottomLeftRadius: action.slot === 0 ? Theme.lerp(12, 4, root.collapseProgress)
+        bottomLeftRadius: action.name === "Wi-Fi" ? Theme.lerp(12, 4, root.collapseProgress)
             : action.isCollapse ? Theme.lerp(4, 12, root.collapseProgress) : 4
         bottomRightRadius: action.isCollapse ? 12 : 4
-        color: action.slot === 2 && action.selected ? PanelStyle.enabledSurface
+        color: action.name === "Keep Awake" && action.selected ? PanelStyle.enabledSurface
             : action.selected ? Theme.colors.sidebarButtonSelected
             : action.hovered ? Theme.colors.sidebarButtonHover : Theme.colors.sidebarButtonRest
         Behavior on color { ColorAnimation { duration: 120; easing.type: Easing.OutCubic } }
       }
 
       Loader {
-        active: action.slot === 2 && System.Idle.timed && action.visible
+        active: action.name === "Keep Awake" && System.Idle.timed && action.visible
         anchors.centerIn: parent
         sourceComponent: Canvas {
-          width: 26; height: 26
+          width: Math.min(26, action.width); height: width
           property real fraction: System.Idle.progress
           property color mark: System.Idle.minutesLeft <= 5 ? "#FFCB66" : PanelStyle.enabledMark
           onFractionChanged: requestPaint()
@@ -446,14 +456,14 @@ Card {
             ctx.lineWidth = 2;
             ctx.strokeStyle = mark;
             ctx.beginPath();
-            ctx.arc(13, 13, 11.5, -Math.PI / 2, Math.PI * (2 * fraction - 0.5));
+            ctx.arc(width / 2, height / 2, width / 2 - 1.5, -Math.PI / 2, Math.PI * (2 * fraction - 0.5));
             ctx.stroke();
           }
         }
       }
 
       Rectangle {
-        visible: action.slot === 2 && action.selected && !System.Idle.timed
+        visible: action.name === "Keep Awake" && action.selected && !System.Idle.timed
         anchors.horizontalCenter: parent.horizontalCenter
         y: 32
         width: 10
@@ -463,7 +473,7 @@ Card {
       }
 
       Rectangle {
-        visible: action.slot === 3 && root.hasUpdateAlert
+        visible: action.name === "Settings" && root.hasUpdateAlert
         x: parent.width - 11
         y: 8
         width: 6

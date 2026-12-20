@@ -9,10 +9,15 @@ This repo features the core interface elements of Pond:
 - Unique components such as the Minimap for easily managing your Niri windows. 
 - Custom lock screen
 - Boot menu
+- [Network and DNS settings](./docs/network.md)
 - Dialogs and modals
 - Wallpapers
 
 On Hyprland, install [Pond Spatial Overview](https://gitlab.com/cmdillon/pond-spatial-overview) with its `./install` script and reload Pond. Super + O opens the spatial grid. Super + Shift + O opens the classic overview, which also serves as the fallback when the extension is unavailable.
+
+### Smooth mouse scrolling
+
+Install [Pond Smooth Scroll](https://gitlab.com/cmdillon/pond-smooth-scroll) with its `./install` script. Open **Settings → System → Mouse sensitivity → Mouse** and choose **Smooth scrolling** to turn it on or off and tune momentum, braking, mouse buttons and per-app behavior. The extension manages a system-wide service and leaves trackpad settings unchanged.
 
 ### Screen zoom on Hyprland
 

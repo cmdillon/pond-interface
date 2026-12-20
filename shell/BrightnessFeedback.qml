@@ -28,7 +28,6 @@ Item {
   component Indicator: Card {
     id: card
     required property real value
-    width: Theme.sidebarCardExpandedWidth
     height: 36
     radius: PanelStyle.radius
     classicColor: PanelStyle.surface
@@ -68,7 +67,7 @@ Item {
       screen: root.screen
       color: "transparent"
       BackgroundEffect.blurRegion: Theme.translucent ? indicator.blurRegion : null
-      implicitWidth: Theme.sidebarCardExpandedWidth + (root.collapsed ? 134 : 0)
+      implicitWidth: root.width + (root.collapsed ? 134 : 0)
       implicitHeight: root.collapsed ? 67 + 36 + 40 : 36
       anchors { left: true; bottom: true }
       margins.left: root.collapsed ? Math.round((screen.width + Theme.sidebarOuterMargin
@@ -87,6 +86,7 @@ Item {
       }
       Indicator {
         id: indicator
+        width: root.width
         x: root.collapsed ? 67 : 0
         y: root.collapsed ? 67 : 0
         value: root.value

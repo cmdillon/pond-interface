@@ -117,6 +117,7 @@ HYPR_MODMASK = ((64, 'Mod'), (4, 'Ctrl'), (1, 'Shift'), (8, 'Alt'))
 HYPR_KNOWN_BINDS = {
     (('Mod',), 'Return'): ('Applications', 'Open Terminal (Kitty)'),
     (('Mod',), 'E'): ('Applications', 'Open File Manager (Nautilus)'),
+    (('Mod',), 'I'): ('Applications', 'Open Default Web Browser'),
     (('Mod',), 'Space'): ('Shell', 'Open Launcher (Vicinae)'),
     (('Mod',), 'V'): ('Shell', 'Open Clipboard History'),
     (('Mod',), 'B'): ('Shell', 'Toggle Floating Sidebar'),
@@ -125,6 +126,16 @@ HYPR_KNOWN_BINDS = {
     (('Mod',), 'comma'): ('Shell', 'Toggle Pond Settings'),
     (('Mod',), 'L'): ('Shell', 'Lock Screen'),
     (('Mod',), 'K'): ('Shell', 'Switch Keyboard Language'),
+    ((), 'XF86AudioRaiseVolume'): ('Media & Brightness', 'Increase Volume'),
+    ((), 'XF86AudioLowerVolume'): ('Media & Brightness', 'Decrease Volume'),
+    ((), 'XF86AudioMute'): ('Media & Brightness', 'Toggle Audio Mute'),
+    ((), 'XF86AudioMicMute'): ('Media & Brightness', 'Toggle Microphone Mute'),
+    ((), 'XF86AudioNext'): ('Media & Brightness', 'Next Track'),
+    ((), 'XF86AudioPrev'): ('Media & Brightness', 'Previous Track'),
+    ((), 'XF86AudioPlay'): ('Media & Brightness', 'Play / Pause'),
+    ((), 'XF86AudioPause'): ('Media & Brightness', 'Play / Pause'),
+    ((), 'XF86MonBrightnessUp'): ('Media & Brightness', 'Increase Brightness'),
+    ((), 'XF86MonBrightnessDown'): ('Media & Brightness', 'Decrease Brightness'),
     (('Mod',), 'O'): ('Overview', 'Spatial Workspace Overview'),
     (('Mod', 'Shift'), 'O'): ('Overview', 'Classic Window Overview'),
     (('Alt',), 'Tab'): ('Overview', 'Switch Window (Next)'),
@@ -144,48 +155,71 @@ HYPR_KNOWN_BINDS = {
     (('Mod',), 'Right'): ('Windows', 'Focus Window Right'),
     (('Mod',), 'Up'): ('Windows', 'Focus Window Up'),
     (('Mod',), 'Down'): ('Windows', 'Focus Window Down'),
+    (('Mod',), 'mouse:272'): ('Windows', 'Move Window (Drag)'),
+    (('Mod',), 'mouse:273'): ('Windows', 'Resize Window (Drag)'),
+    (('Mod', 'Ctrl'), 'Left'): ('Workspaces', 'Switch to Workspace on the Left'),
+    (('Mod', 'Ctrl'), 'Right'): ('Workspaces', 'Switch to Workspace on the Right'),
+    (('Mod', 'Ctrl'), 'Up'): ('Workspaces', 'Switch to Workspace Above'),
+    (('Mod', 'Ctrl'), 'Down'): ('Workspaces', 'Switch to Workspace Below'),
     (('Mod',), 'Tab'): ('Workspaces', 'Previous Workspace'),
+    (('Mod',), 'mouse_down'): ('Workspaces', 'Next Workspace (Scroll Down)'),
+    (('Mod',), 'mouse_up'): ('Workspaces', 'Previous Workspace (Scroll Up)'),
     (('Mod',), 'S'): ('Capture', 'Open Pond Capture Bar'),
     (('Mod', 'Shift'), 'S'): ('Capture', 'Quick Region Screenshot'),
     (('Mod', 'Alt'), 'S'): ('Capture', 'Screenshot & Annotate Active Monitor'),
     (('Mod', 'Shift'), 'R'): ('Capture', 'Record Screen Region (Toggle)'),
     (('Mod', 'Alt'), 'R'): ('Capture', 'Record Active Monitor (Toggle)'),
     (('Mod', 'Shift'), 'C'): ('Capture', 'Pick Color to Clipboard'),
+    (('Mod',), 'X'): ('Session', 'Toggle Power Menu'),
     (('Ctrl', 'Alt'), 'Delete'): ('Session', 'Exit Hyprland'),
     (('Mod', 'Shift'), 'P'): ('Session', 'Power Off Monitors'),
 }
 
-HYPR_SECTION_ORDER = ['Applications', 'Shell', 'Overview', 'Zones', 'Windows', 'Workspaces', 'Capture', 'Session', 'Hyprland']
+HYPR_WORKSPACE_BINDS = {
+    ('Mod',): 'Switch to Workspace',
+    ('Mod', 'Ctrl'): 'Move Window to Workspace and Follow',
+    ('Mod', 'Shift'): 'Move Window to Workspace (Stay Here)',
+}
+WORKSPACE_DIGITS = set('123456789')
+HYPR_SECTION_ORDER = ['Applications', 'Shell', 'Overview', 'Zones', 'Windows', 'Workspaces', 'Media & Brightness', 'Capture', 'Session', 'Hyprland']
 
 
 def _hypr_load():
     raw = json.loads(run('hyprctl', '-j', 'binds'))
     binds = []
     seen = set()
+    workspace_keys = {mods: {} for mods in HYPR_WORKSPACE_BINDS}
     for idx, b in enumerate(raw):
         key = str(b.get('key') or '')
-        if not key or key.startswith('mouse') or key.startswith('XF86'):
+        if not key:
             continue
         mask = int(b.get('modmask') or 0)
         mods = tuple(label for bit, label in HYPR_MODMASK if mask & bit)
         if (mods, key) in seen:
             continue
         seen.add((mods, key))
-        if (mods, key) in HYPR_KNOWN_BINDS:
+
+        desc = str(b.get('description') or '').strip()
+        if desc and not desc.startswith('HL.Dispatcher('):
+            section, label = 'Hyprland', desc
+        elif (mods, key) in HYPR_KNOWN_BINDS:
             section, label = HYPR_KNOWN_BINDS[(mods, key)]
         elif mods == ('Mod', 'Alt') and key.isdigit():
             section, label = 'Zones', f'Snap Window to Zone {key}'
-        elif mods in (('Mod',), ('Mod', 'Ctrl'), ('Mod', 'Shift')) and key.isdigit():
+        elif mods in workspace_keys and key in WORKSPACE_DIGITS:
+            workspace_keys[mods][key] = idx
             continue
         else:
-            desc = str(b.get('description') or '').strip()
-            disp = str(b.get('dispatcher') or '').strip()
-            if not desc or desc.startswith('HL.Dispatcher('):
-                continue
-            section = 'Hyprland'
-            label = desc or disp or key
+            section, label = 'Hyprland', 'Custom Shortcut'
         display_mods = [m for m in ('Mod', 'Ctrl', 'Alt', 'Shift') if m in mods]
         binds.append({'id': idx, 'section': section, 'label': label, 'keys': display_mods + [key]})
+
+    for mods, digits in workspace_keys.items():
+        # Show individual keys if any numbers are missing or reassigned.
+        if digits.keys() == WORKSPACE_DIGITS:
+            digits = {'1–9': min(digits.values())}
+        for key, idx in digits.items():
+            binds.append({'id': idx, 'section': 'Workspaces', 'label': HYPR_WORKSPACE_BINDS[mods], 'keys': [*mods, key]})
     binds.sort(key=lambda item: (HYPR_SECTION_ORDER.index(item['section']) if item['section'] in HYPR_SECTION_ORDER else 99, item['id']))
     return {'binds': binds, 'names': key_names()}
 

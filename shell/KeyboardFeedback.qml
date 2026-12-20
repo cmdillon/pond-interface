@@ -32,7 +32,7 @@ Item {
       screen: root.screen
       color: "transparent"
       BackgroundEffect.blurRegion: Theme.translucent ? card.blurRegion : null
-      implicitWidth: Theme.sidebarCardExpandedWidth + (root.collapsed ? 134 : 0)
+      implicitWidth: root.width + (root.collapsed ? 134 : 0)
       implicitHeight: root.cardHeight + (root.collapsed ? 107 : 0)
       anchors { left: true; top: !root.collapsed; bottom: root.collapsed }
       margins.left: root.collapsed ? Math.round((screen.width + Theme.sidebarOuterMargin
@@ -56,7 +56,7 @@ Item {
         objectName: "keyboardLayoutCard"
         x: root.collapsed ? 67 : 0
         y: root.collapsed ? 67 : 0
-        width: Theme.sidebarCardExpandedWidth; height: root.cardHeight
+        width: root.width; height: root.cardHeight
         radius: PanelStyle.rowRadius
         classicColor: PanelStyle.surface
         Column {

@@ -6,6 +6,7 @@ import ".." as Shell
 Shell.Card {
   id: root
 
+  property real expandedWidth: Shell.Theme.sidebarCardExpandedWidth
   property real collapseProgress: 0
   readonly property real layoutProgress:
       Shell.Theme.collapseWidth(collapseProgress)
@@ -25,7 +26,7 @@ Shell.Card {
       ? Media.State.title : (Media.State.identity !== ""
                             ? Media.State.identity : "Unknown track")
 
-  width: Shell.Theme.lerp(Shell.Theme.sidebarCardExpandedWidth,
+  width: Shell.Theme.lerp(root.expandedWidth,
       Shell.Theme.sidebarCardCollapsedWidth, layoutProgress)
   height: Shell.Theme.lerp(expandedTargetHeight, collapsedTargetHeight,
       Shell.Theme.collapseHeight(collapseProgress))
@@ -79,7 +80,7 @@ Shell.Card {
       height: 38
       clip: true
       Column {
-        width: 84
+        width: root.expandedWidth - 72
         Media.MarqueeText {
           width: parent.width
           height: 19
@@ -101,7 +102,7 @@ Shell.Card {
 
     // Growing/shrinking this mask reveals the same controls in either layout.
     Item {
-      x: Shell.Theme.lerp(40, 14, root.layoutProgress)
+      anchors.horizontalCenter: parent.horizontalCenter
       y: Shell.Theme.lerp(56, pointer.pressed ? 55 : 48, Shell.Theme.collapseHeight(root.collapseProgress))
       width: Shell.Theme.lerp(76, 20, root.layoutProgress)
       height: Math.max(0, root.height - Shell.Theme.lerp(64, 48,

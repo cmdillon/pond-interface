@@ -11,7 +11,8 @@ Rectangle {
   readonly property var displayedBindings: ({
     mod: "spr", escape: "esc", delete: "del", backspace: "bksp", caps_lock: "caps",
     bracketleft: "[", bracketright: "]", semicolon: ";", apostrophe: "'", comma: ",", period: ".", slash: "/", backslash: "\\", grave: "`",
-    raisevolume: "vol+", lowervolume: "vol-", micmute: "mic", monbrightnessup: "bri+", monbrightnessdown: "bri-"
+    raisevolume: "vol+", lowervolume: "vol-", micmute: "mic", monbrightnessup: "bri+", monbrightnessdown: "bri-",
+    "mouse:272": "lmb", "mouse:273": "rmb", mouse_up: "whl↑", mouse_down: "whl↓"
   })
   readonly property string icon: ({equal: "plus", plus: "plus", minus: "minus", return: "enter", space: "space"})[key] ?? ""
   readonly property color line: active ? Shell.PanelStyle.accent : Qt.rgba(1, 1, 1, 0.2)

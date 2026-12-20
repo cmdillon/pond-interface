@@ -3,16 +3,21 @@ import "." as System
 import ".." as Settings
 import "../.." as Shell
 
-Settings.Modal {
+Settings.Page {
   id: root
   objectName: "systemPanel"
   title: "System"; bodyTop: 92
   contentHeight: fields.height + 30
-  onBackRequested: Settings.State.back()
-  Keys.onEscapePressed: Settings.State.back()
   Column {
     id: fields
     x: 30; width: root.width - 60; spacing: 8
+    Settings.Field {
+      objectName: "systemNetwork"
+      visible: !!Settings.State.networkExtension
+      width: parent.width; navigation: true
+      title: "Network"
+      onClicked: Settings.State.openPage("network")
+    }
     Settings.Field {
       objectName: "systemMouse"
       width: parent.width; navigation: true

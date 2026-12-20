@@ -11,7 +11,11 @@ Shell.Card {
   id: root
 
   property var screen: null
+  property real expandedWidth: Shell.Theme.sidebarCardExpandedWidth
   property real collapseProgress: 0
+  // Center the three fixed-size slots without changing vertical row padding.
+  readonly property real gridInset: Shell.Theme.workspaceContentPadding
+      + (expandedWidth - Shell.Theme.sidebarCardExpandedWidth) / 2
   readonly property real widthProgress: Shell.Theme.collapseWidth(collapseProgress)
   readonly property real heightProgress: Shell.Theme.collapseHeight(collapseProgress)
   property real maximumHeight: 10000
@@ -132,7 +136,7 @@ Shell.Card {
   function setDisplayOpen(name, open) {
     openDisplays = Object.assign({}, openDisplays, {[name]: open});
   }
-  width: Shell.Theme.lerp(Shell.Theme.sidebarCardExpandedWidth,
+  width: Shell.Theme.lerp(root.expandedWidth,
       Shell.Theme.sidebarCardCollapsedWidth, widthProgress)
   height: Math.min(maximumHeight, naturalHeight)
   radius: Shell.Theme.translucent
@@ -234,7 +238,7 @@ Shell.Card {
             visible: !section.own && root.collapseProgress === 0
             x: 12 - expandedLayer.x
             y: -1
-            width: Shell.Theme.sidebarCardExpandedWidth - 24
+            width: root.expandedWidth - 24
             height: 1
             color: Shell.Theme.sidebarDivider
           }
@@ -244,7 +248,7 @@ Shell.Card {
             readonly property bool highlighted: displayHover.hovered || displayDrop.containsDrag
             visible: section.header && root.collapseProgress === 0
             x: -expandedLayer.x
-            width: Shell.Theme.sidebarCardExpandedWidth
+            width: root.expandedWidth
             height: section.open ? 28 : 40
 
             FontMetrics {
@@ -265,7 +269,7 @@ Shell.Card {
             }
 
             Image {
-              x: 128
+              x: parent.width - width - 12
               y: 12
               width: 16
               height: 16
@@ -396,7 +400,7 @@ Shell.Card {
                   MouseArea {
                     x: -expandedLayer.x
                     y: -Shell.Theme.workspaceRowGap / 2
-                    width: Shell.Theme.sidebarCardExpandedWidth
+                    width: root.expandedWidth
                     height: Shell.Theme.workspaceRowPitch
                     acceptedButtons: Qt.LeftButton
                     cursorShape: Qt.PointingHandCursor
@@ -408,7 +412,7 @@ Shell.Card {
 
                   Item {
                     id: windowViewport
-                    x: Shell.Theme.lerp(Shell.Theme.workspaceContentPadding, 8, root.widthProgress) - expandedLayer.x
+                    x: Shell.Theme.lerp(root.gridInset, 8, root.widthProgress) - expandedLayer.x
                     width: Shell.Theme.workspaceGridColumns * Shell.Theme.workspaceControlSize
                         + (Shell.Theme.workspaceGridColumns - 1)
                           * Shell.Theme.workspaceControlGap
@@ -683,7 +687,7 @@ Shell.Card {
 
             Column {
               visible: root.collapseProgress === 0
-              x: Shell.Theme.workspaceContentPadding - expandedLayer.x
+              x: root.gridInset - expandedLayer.x
               y: Shell.Theme.workspaceContentPadding
                   + section.visibleRowCount * Shell.Theme.workspaceRowPitch
               spacing: Shell.Theme.workspaceRowGap

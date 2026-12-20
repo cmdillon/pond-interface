@@ -3,7 +3,7 @@ import QtQuick
 import ".." as Settings
 import "../.." as Shell
 
-Settings.Modal {
+Settings.Page {
   id: root
   property var options: []
   property var selected: []
@@ -19,8 +19,7 @@ Settings.Modal {
   implicitHeight: Math.min(460, availableHeight)
   bodyTop: 143
   roundedContent: true
-  onBackRequested: Settings.State.back()
-  Keys.onEscapePressed: { if (search.input.text) search.input.clear(); else Settings.State.back(); }
+  Keys.onEscapePressed: { if (search.input.text) search.input.clear(); else root.backAction(); }
 
   function choose(id) {
     picked(id);

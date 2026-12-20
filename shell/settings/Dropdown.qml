@@ -82,7 +82,11 @@ FocusScope {
           onHoveredChanged: if (hovered && root.actionMenu && !option.modelData.disabled)
             list.currentIndex = option.index
         }
-        TapHandler { onTapped: root.pick(option.modelData) }
+        TapHandler {
+          // Grab the press so the release can't reopen a field beneath the menu.
+          gesturePolicy: TapHandler.ReleaseWithinBounds
+          onTapped: root.pick(option.modelData)
+        }
       }
     }
   }

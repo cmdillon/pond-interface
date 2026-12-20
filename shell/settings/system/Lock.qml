@@ -5,10 +5,10 @@ import ".." as Settings
 import "../../battery" as Battery
 import "../.." as Shell
 
-Settings.Modal {
+Settings.Page {
   id: root
   objectName: "lockPanel"
-  title: "Lock & sleep"; closeLabel: "Back to System"; bodyTop: 92
+  title: "Lock & sleep"; bodyTop: 92
   contentHeight: fields.height + 30
   property string power: System.Idle.source
   property string dropdownField: ""
@@ -18,8 +18,7 @@ Settings.Modal {
     {key: "display", title: "Turn display off after inactivity for"},
     {key: "sleep", title: "Sleep after inactivity"}
   ]
-  onBackRequested: { if (dropdownField) closeDropdown(); else Settings.State.back(); }
-  Keys.onEscapePressed: { if (dropdownField) closeDropdown(); else Settings.State.back(); }
+  backAction: () => { if (dropdownField) closeDropdown(); else Settings.State.back(); }
   function closeDropdown() { dropdownField = ""; forceActiveFocus(); }
   function openDropdown(key, field) {
     dropdownCenter = field.mapToItem(root, 0, field.height / 2).y;

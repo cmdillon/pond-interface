@@ -1,7 +1,9 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import Quickshell
 import "." as Bluetooth
 import ".." as Shell
+import "../settings" as Settings
 Shell.DeviceList {
   id: root
   property var service: stackController ? stackController.service : Bluetooth.State
@@ -15,12 +17,27 @@ Shell.DeviceList {
       : !service.enabled ? "Bluetooth is off."
       : "No paired devices. Search nearby to pair a device."
   message: service.errorText
-  headerControl: Component { Shell.Toggle {
-    trackAlpha: Shell.PanelStyle.drawerToggleAlpha
-    checked: root.service.enabled
-    enabled: root.interactive && root.service.available
-    busy: root.service.powerBusy
-    onToggled: checked => root.service.setEnabled(checked)
+  headerControl: Component { Item {
+    Shell.IconButton {
+      x: -39; y: -2; width: 32; height: 32
+      iconSource: Qt.resolvedUrl("../assets/settings.svg")
+      accessibleName: "Bluetooth settings"
+      Accessible.name: accessibleName
+      Accessible.role: Accessible.Button
+      Accessible.onPressAction: clicked()
+      activeFocusOnTab: true
+      Keys.onReturnPressed: clicked()
+      Keys.onSpacePressed: clicked()
+      enabled: root.interactive
+      onClicked: Settings.State.open(root.QsWindow.window.screen.name, "bluetooth")
+    }
+    Shell.Toggle {
+      trackAlpha: Shell.PanelStyle.drawerToggleAlpha
+      checked: root.service.enabled
+      enabled: root.interactive && root.service.available
+      busy: root.service.powerBusy
+      onToggled: checked => root.service.setEnabled(checked)
+    }
   } }
   deviceDelegate: Component { DeviceRow {
     required property var modelData

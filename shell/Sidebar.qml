@@ -35,10 +35,9 @@ PanelWindow {
       || (Screenshot.State.imageSource !== "" && Screenshot.State.outputName === root.screen.name)
   property real revealProgress: revealed ? 1 : 0
   signal toggleRequested
-  readonly property real cardWidth: Theme.lerp(Theme.sidebarCardExpandedWidth,
-      Theme.sidebarCardCollapsedWidth, Theme.collapseWidth(collapseProgress))
+  readonly property real cardWidth: controls.width
   readonly property real slideX: Theme.lerp(
-      -(Theme.sidebarOuterMargin + Math.max(cardWidth, controls.width) + 20),
+      -(Theme.sidebarOuterMargin + cardWidth + 20),
       Theme.sidebarOuterMargin,
       revealProgress)
   readonly property real notificationCardCenterY: mainStack.y + notificationCard.y + 24
@@ -146,14 +145,6 @@ PanelWindow {
     }
   }
   Connections {
-    target: Bluetooth.State
-    function onPanelCommand(command, outputName) {
-      if (Displays.sidebarFor(outputName) !== root.screen.name) return;
-      if (command === "close") bluetoothPanel.closeAll();
-      else if (command === "toggle" || !bluetoothPanel.opened) root.togglePanel("bluetooth");
-    }
-  }
-  Connections {
     target: Audio.State
     function onKeyboardOutputVolumeChanged(value) {
       if (NiriMsg.focusedOutputName === "" || root.screen.name === Displays.sidebarFor(NiriMsg.focusedOutputName)) {
@@ -189,14 +180,13 @@ PanelWindow {
   }
   // Resizing the layer animates the entire sidebar in Hyprland. Reserve the
   // panel space up front and only extend the input mask when a panel opens.
-  implicitWidth: Math.ceil(Theme.sidebarOuterMargin + Theme.sidebarCardExpandedWidth
+  implicitWidth: Math.ceil(Theme.sidebarOuterMargin + controls.expandedWidth
       + Theme.sidebarCardGap + Math.max(monitorPanel.width + 8,
           powerPanel.width + 67, wifiPanel.width + 67, awakePanel.width + 67, audioPanel.width + 67, bluetoothPanel.width + 67))
   mask: Region {
     width: root.revealed || root.revealProgress > 0.05
         ? (root.activePanel ? Math.ceil(root.panelX + root.activePanel.width + (root.activePanel === monitorPanel ? 8 : 67))
-            : Math.ceil(Theme.sidebarOuterMargin + Math.max(root.cardWidth,
-            workspacesCard.width, mediaCard.width, controls.width) + 8))
+            : Math.ceil(Theme.sidebarOuterMargin + root.cardWidth + 8))
         : (root.edgeReveal ? 4 : 0)
     height: root.revealed || root.revealProgress > 0.05 || root.edgeReveal ? root.height : 0
     // Let the background receive clicks between the card stacks when pinned (keep solid during hover peek).
@@ -234,6 +224,7 @@ PanelWindow {
 
     Calendar.Clock {
       id: timeCard
+      expandedWidth: controls.expandedWidth
       width: root.cardWidth
       collapseProgress: root.collapseProgress
       onClicked: root.togglePopup("calendar")
@@ -250,6 +241,7 @@ PanelWindow {
 
     Minimap.Map {
       id: workspacesCard
+      expandedWidth: controls.expandedWidth
       screen: root.screen
       collapseProgress: root.collapseProgress
       readonly property real available:
@@ -274,6 +266,7 @@ PanelWindow {
 
     Media.Player {
       id: mediaCard
+      expandedWidth: controls.expandedWidth
       collapseProgress: root.collapseProgress
     }
 
@@ -291,6 +284,7 @@ PanelWindow {
     }
     KeyboardFeedback {
       id: keyboardFeedback
+      width: collapsed ? Theme.sidebarCardExpandedWidth : controls.expandedWidth
       screen: root.screen
       collapseProgress: root.collapseProgress
       expandedTopMargin: mainStack.y + keyboardFeedback.y
@@ -376,6 +370,7 @@ PanelWindow {
       collapsed: root.collapseProgress > 0.5
     }
     BrightnessFeedback {
+      width: collapsed ? Theme.sidebarCardExpandedWidth : controls.expandedWidth
       screen: root.screen
       collapseProgress: root.collapseProgress
       expandedBottomMargin: Theme.sidebarOuterMargin + controls.height + 8
@@ -389,6 +384,8 @@ PanelWindow {
       soundOpen: audioPanel.opened
       settingsOpen: Settings.State.opened && Settings.State.outputName === root.screen.name
       onAwakeOptionsRequested: root.togglePanel("awake")
+      bluetoothOpen: bluetoothPanel.opened
+      onBluetoothClicked: root.togglePanel("bluetooth")
       onWifiClicked: root.togglePanel("wifi")
       onSoundClicked: root.togglePanel("audio")
       onSettingsClicked: Settings.State.toggle(root.screen.name)

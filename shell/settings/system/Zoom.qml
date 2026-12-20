@@ -3,10 +3,10 @@ import QtQuick
 import "." as System
 import ".." as Settings
 
-Settings.Modal {
+Settings.Page {
   id: root
   objectName: "zoomPanel"
-  title: "Screen zoom"; closeLabel: "Back to System"; bodyTop: 92
+  title: "Screen zoom"; bodyTop: 92
   contentHeight: fields.height + 30
   readonly property var zoom: System.State.zoom
   readonly property var rows: [
@@ -20,8 +20,7 @@ Settings.Modal {
   ]
   property var dropdown: null
   property real dropdownCenter: 0
-  onBackRequested: { if (dropdown) closeDropdown(); else Settings.State.back(); }
-  Keys.onEscapePressed: backRequested()
+  backAction: () => { if (dropdown) closeDropdown(); else Settings.State.back(); }
   function closeDropdown() { dropdown = null; forceActiveFocus(); }
   function openDropdown(row, field) {
     dropdownCenter = field.mapToItem(root, 0, field.height / 2).y;
@@ -46,7 +45,7 @@ Settings.Modal {
         id: field
         required property var modelData
         objectName: "zoomField" + modelData.key
-        width: fields.width
+        width: fields.width; dropdown: true
         title: modelData.title
         value: modelData.options.find(o => o.value === root.zoom?.[modelData.key])?.label ?? ""
         highlighted: root.dropdown?.key === modelData.key

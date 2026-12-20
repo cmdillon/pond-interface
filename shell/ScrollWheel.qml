@@ -19,6 +19,14 @@ WheelHandler {
     const start = wheelMotion.running ? wheelMotion.to : view.contentY;
     // Each scroll line is 40 logical pixels, independent of card height.
     const delta = event.angleDelta.y / 120 * Qt.styleHints.wheelScrollLines * 40;
+    // High-resolution wheels already deliver a stream of fractional steps.
+    // Restarting the easing animation on each one adds lag to momentum.
+    if (event.angleDelta.y % 120 !== 0) {
+      wheelMotion.stop();
+      view.contentY = clamp(start - delta);
+      event.accepted = true;
+      return;
+    }
     wheelMotion.from = view.contentY;
     wheelMotion.to = clamp(start - delta);
     wheelMotion.restart();

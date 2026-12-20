@@ -4,15 +4,13 @@ import "." as Updates
 import "../settings" as Settings
 import ".." as Shell
 
-Settings.Modal {
+Settings.Page {
   id: root
   objectName: "updatesPanel"
   title: "Updates"
   bodyTop: 86
   readonly property real modalBodyHeight: Math.max(320, Math.min(640, availableHeight) - bodyTop)
   contentHeight: modalBodyHeight
-  onBackRequested: Settings.State.back()
-  Keys.onEscapePressed: Settings.State.back()
 
   property string tab: Updates.State.initialTab || "pending"
   property string sourceFilter: "All"

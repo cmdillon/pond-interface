@@ -1,17 +1,48 @@
 pragma Singleton
 
+import QtCore
 import QtQuick
 import "." as Settings
-import "../bluetooth" as Bluetooth
 import ".." as Shell
 import Quickshell
+import Quickshell.Io
 
 Singleton {
   id: root
 
   property bool opened: false
-  property string page: ""
-  property var pageHistory: []
+  onOpenedChanged: {
+    if (!opened) path = [];
+    else if (!mouseExtension) smoothScrollFile.reload(); // Pick up a new installation.
+  }
+  // Each entry also carries the parameters needed by its page.
+  property var path: []
+  readonly property string page: path.length ? path[path.length - 1].name : ""
+  // A disabled or unavailable extension contributes no menu entries or IPC routes.
+  Loader {
+    id: network
+    active: Quickshell.env("POND_NETWORK_SETTINGS") !== "0"
+    source: "network/Extension.qml"
+  }
+  readonly property var networkExtension: network.item
+  // Pond Smooth Scroll adds its pages below Mouse sensitivity and supplies the row that opens them.
+  Loader { id: smoothScroll }
+  FileView {
+    id: smoothScrollFile
+    path: StandardPaths.writableLocation(StandardPaths.ConfigLocation) + "/quickshell/pond-smooth-scroll/Extension.qml"
+    preload: true
+    printErrors: false
+    onLoaded: if (!smoothScroll.item) smoothScroll.source = path
+  }
+  readonly property var mouseExtension: smoothScroll.item
+  readonly property bool supportsZoom: !!Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")
+  readonly property var parents: Object.assign({}, networkExtension?.parents, mouseExtension?.parents, supportsZoom ? {zoom: "system"} : {}, {
+    appearance: "", bluetooth: "", nearbyBluetooth: "bluetooth", information: "", system: "",
+    wallpaper: "appearance", display: "appearance", arrange: "display",
+    manual: "information", updates: "information",
+    mouse: "system", keybinds: "system", password: "system",
+    lock: "system", keyboard: "system", time: "system", timezone: "time"
+  })
   property string outputName: ""
   signal opening
   property string pendingSessionAction: ""
@@ -48,10 +79,8 @@ Singleton {
       dot: true
     }
   ]
-  readonly property bool supportsZoom: !!Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")
-  readonly property var pages: [
-    "appearance", "wallpaper", "information", "manual", "updates", "display", "arrange", "system", "mouse", "keybinds", "password", "lock", "keyboard", "time", "timezone"
-  ].concat(supportsZoom ? ["zoom"] : [])
+  // Only pages that need no parameters can be opened via IPC.
+  readonly property var pages: Object.keys(parents)
   signal toast(string text)
 
   Timer {
@@ -72,8 +101,11 @@ Singleton {
     sessionActionDelay.stop();
     pendingSessionAction = "";
     outputName = requestedOutputName || focusedOutputName();
-    pageHistory = [];
-    page = initialPage;
+    // Direct launches (including IPC) get the same Back path as the menu.
+    const entries = [];
+    for (let name = initialPage; name && pages.includes(name); name = parents[name])
+      entries.unshift({name: name, properties: {}});
+    path = entries;
     opening();
     opened = true;
   }
@@ -82,16 +114,15 @@ Singleton {
     opened = false;
   }
 
-  function openPage(name) {
-    if (pages.indexOf(name) < 0) return;
-    pageHistory = pageHistory.concat(page);
-    page = name;
+  function openPage(name, properties = {}) {
+    if (!opened || name === page) return;
+    if (!pages.includes(name) && name !== "bluetoothDevice" && !Object.keys(networkExtension?.pages ?? {}).includes(name)) return;
+    path = path.concat({name: name, properties: properties});
   }
 
-  function back() {
-    if (!pageHistory.length) { close(); return; }
-    page = pageHistory[pageHistory.length - 1];
-    pageHistory = pageHistory.slice(0, -1);
+  function back(levels = 1) {
+    if (!path.length) { close(); return; }
+    path = path.slice(0, -levels);
   }
 
   function toggle(requestedOutputName) {
@@ -108,12 +139,6 @@ Singleton {
     pendingSessionAction = action;
     opened = false;
     sessionActionDelay.restart();
-  }
-
-  function openBluetooth() {
-    const targetOutput = outputName || focusedOutputName();
-    close();
-    Bluetooth.State.requestPanel("open", targetOutput);
   }
 
   function focusedOutputName() {

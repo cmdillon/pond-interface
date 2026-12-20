@@ -3,24 +3,18 @@ import Quickshell.Widgets
 import ".." as Settings
 import "../.." as Shell
 
-Settings.Modal {
+Settings.Page {
   id: root
   objectName: "manualPanel"
-  color: Settings.Style.card
-  fill: null
-  showOutline: false
-  title: ""
+  document: true
+  title: "Manual"
   implicitWidth: 500
   implicitHeight: Math.min(672, availableHeight)
-  bodyTop: 0
+  bodyTop: 76
   contentHeight: manual.height
   roundedContent: true
-  closeButtonY: -17
-  closeLabel: "Close manual"
   Accessible.role: Accessible.Dialog
   Accessible.name: "User Manual"
-  onBackRequested: Settings.State.back()
-  Keys.onEscapePressed: Settings.State.back()
   Keys.onDownPressed: scrollBy(56)
   Keys.onUpPressed: scrollBy(-56)
   Keys.onPressed: event => {
@@ -92,7 +86,7 @@ Settings.Modal {
     // Keep the visualizer outside the rounded, scrolling document clip.
     Item {
       objectName: "manualSuperKeyTip"
-      x: root.width + 10; y: note.y - 33 - root.scrollItem.contentY
+      x: root.width + 10; y: root.bodyTop + note.y - 33 - root.scrollItem.contentY
       width: 231; height: 144
       visible: noteHover.hovered
       Accessible.role: Accessible.ToolTip

@@ -5,10 +5,10 @@ import ".." as Settings
 import "../.." as Shell
 import "Geometry.js" as Geometry
 
-Settings.Modal {
+Settings.Page {
   id: root
   objectName: "displayPanel"
-  title: "Display"; closeLabel: "Back to Appearance"; bodyTop: 77
+  title: "Display"; bodyTop: 77
   contentHeight: fields.y + fields.height + 30
   titleOpacity: dropdownField ? 0.3 : 1
   property string dropdownField: ""
@@ -27,8 +27,7 @@ Settings.Modal {
     return result;
   }
   readonly property var dropdownRow: rows.find(r=>r.key===dropdownField) || null
-  onBackRequested: { if (dropdownField) closeDropdown(); else Settings.State.back(); }
-  Keys.onEscapePressed: { if (dropdownField) closeDropdown(); else Settings.State.back(); }
+  backAction: () => { if (dropdownField) closeDropdown(); else Settings.State.back(); }
   Connections {
     target: Display.State
     function onMonitorsChanged() { root.closeDropdown(); }

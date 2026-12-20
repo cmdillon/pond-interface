@@ -7,6 +7,7 @@ import "../settings/system" as System
 Shell.Card {
   id: root
 
+  property real expandedWidth: Shell.Theme.sidebarCardExpandedWidth
   property real collapseProgress: 0
   property date previewTime: systemClock.date
   signal clicked
@@ -25,7 +26,7 @@ Shell.Card {
     onClicked: root.clicked()
   }
 
-  implicitWidth: Shell.Theme.lerp(Shell.Theme.sidebarCardExpandedWidth,
+  implicitWidth: Shell.Theme.lerp(root.expandedWidth,
       Shell.Theme.sidebarCardCollapsedWidth, Shell.Theme.collapseWidth(collapseProgress))
   implicitHeight: Shell.Theme.lerp(battery ? (low ? 115 : 75) : Shell.Theme.sidebarTimeExpandedHeight,
       battery ? 155 : 113, Shell.Theme.collapseHeight(collapseProgress))
@@ -46,7 +47,7 @@ Shell.Card {
 
   Item {
     id: expandedContent
-    width: Shell.Theme.sidebarCardExpandedWidth
+    width: root.expandedWidth
     height: root.height
     opacity: root.expandedOpacity
     visible: opacity > 0.001
@@ -54,7 +55,7 @@ Shell.Card {
     Rectangle {
       x: 4
       y: 4
-      width: 148
+      width: parent.width - 2 * x
       height: 50
       topLeftRadius: 8
       topRightRadius: 8
@@ -103,7 +104,7 @@ Shell.Card {
     Rectangle {
       id: dateBox
 
-      x: 104
+      x: parent.width - width - 12
       y: 9
       width: 40
       height: 40
@@ -145,7 +146,7 @@ Shell.Card {
     Rectangle {
       x: 4
       y: 54
-      width: 148
+      width: parent.width - 2 * x
       height: batteryArea.height
       topLeftRadius: 2
       topRightRadius: 2
@@ -156,9 +157,10 @@ Shell.Card {
     }
 
     Rectangle {
+      id: batteryTrack
       x: 12
       y: 61
-      width: 132
+      width: parent.width - 2 * x
       height: 2
       radius: 1
       visible: root.battery
@@ -170,7 +172,7 @@ Shell.Card {
       id: batteryFill
       x: 12
       y: 61
-      width: 132 * Battery.State.percentage / 100
+      width: batteryTrack.width * Battery.State.percentage / 100
       height: 2
       radius: 1
       visible: root.battery
@@ -179,7 +181,7 @@ Shell.Card {
     }
 
     Rectangle {
-      x: Math.max(12, Math.min(144 - width, batteryFill.x + batteryFill.width - width))
+      x: Math.max(batteryFill.x, batteryFill.x + batteryFill.width - width)
       y: 56
       width: badgeText.implicitWidth + 8
       height: 13
@@ -204,7 +206,7 @@ Shell.Card {
     Rectangle {
       x: 12
       y: 71
-      width: 132
+      width: parent.width - 2 * x
       height: 32
       radius: 4
       visible: root.low
@@ -230,7 +232,7 @@ Shell.Card {
       id: batteryArea
       x: 4
       y: 54
-      width: 148
+      width: parent.width - 2 * x
       height: root.low ? 57 : 17
       visible: root.battery
       hoverEnabled: true

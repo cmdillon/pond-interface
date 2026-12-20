@@ -2,17 +2,31 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "." as Wifi
 import ".."
+import "../settings" as Settings
 
 DeviceList {
   id: root
   title: "Wifi"
   viewportHeight: 306
   devices: Wifi.State.wiredNetworks.concat(Wifi.State.enabled ? Wifi.State.networks : [])
-  headerControl: Component { Toggle {
-    trackAlpha: PanelStyle.drawerToggleAlpha
-    checked: Wifi.State.enabled
-    enabled: root.interactive
-    onToggled: checked => Wifi.State.setWifiEnabled(checked)
+  headerControl: Component { Item {
+    IconButton {
+      x: -39; y: -2; width: 32; height: 32
+      iconSource: Qt.resolvedUrl("../assets/settings.svg")
+      accessibleName: "Network settings"
+      visible: !!Settings.State.networkExtension
+      activeFocusOnTab: true
+      Keys.onReturnPressed: clicked()
+      Keys.onSpacePressed: clicked()
+      enabled: root.interactive
+      onClicked: Settings.State.open(root.Window.window.screen.name, "network")
+    }
+    Toggle {
+      trackAlpha: PanelStyle.drawerToggleAlpha
+      checked: Wifi.State.enabled
+      enabled: root.interactive
+      onToggled: checked => Wifi.State.setWifiEnabled(checked)
+    }
   } }
   deviceDelegate: Component { NetworkRow {
     required property var modelData

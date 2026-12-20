@@ -13,6 +13,7 @@ Singleton {
   readonly property bool enabled: !!adapter && adapter.enabled
   readonly property bool discovering: !!adapter && adapter.discovering
   property bool panelOpen: false
+  property bool showInSidebar: false
   property bool transportReady: false
   property int serial: 0
   property var pending: ({})
@@ -45,10 +46,9 @@ Singleton {
   }
   readonly property var pairedDevices: devices.filter(d => d.paired || d.bonded || d.connected)
   readonly property var nearbyDevices: devices.filter(d => (!d.paired && !d.bonded) || isBusy(d.path))
-  signal panelCommand(string command, string outputName)
+  signal sidebarVisibilityRequested(bool visible)
   signal actionFinished(string path, string action, bool success)
 
-  function requestPanel(command, outputName) { panelCommand(command, outputName || ""); }
   function deviceFor(path) { return devices.find(d => d.path === path) || null; }
   function isBusy(path) {
     return Object.keys(pending).some(key => pending[key].path === path);
@@ -66,7 +66,7 @@ Singleton {
   function activate(device) {
     if (!device || !enabled || isBusy(device.path)) return;
     if (device.blocked) { errorText = "This device is blocked in Bluetooth settings."; return; }
-    send(device.connected ? "disconnect" : device.paired || device.bonded ? "connect" : "pair", device.path);
+    return send(device.connected ? "disconnect" : device.paired || device.bonded ? "connect" : "pair", device.path);
   }
   function forget(device) {
     if (device && !isBusy(device.path)) send("forget", device.path);
@@ -119,7 +119,7 @@ Singleton {
       if (!message.success && job.action === "scan-start")
         errorText = "Couldn’t search for nearby devices. Close and reopen search to try again.";
       else Qt.callLater(syncDiscovery);
-    } else if (!message.success) {
+    } else if (!message.success && message.error !== "Pairing canceled") {
       const errors = Object.assign({}, failures); errors[job.path] = Date.now() + 3500; failures = errors;
       errorText = job.action === "power" ? (job.enabled ? "Couldn’t turn Bluetooth on. Try again." : "Couldn’t turn Bluetooth off. Try again.")
           : job.action === "forget" ? "Couldn’t forget this device. Try again."

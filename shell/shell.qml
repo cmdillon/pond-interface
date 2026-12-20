@@ -5,6 +5,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import "battery" as Battery
+import "bluetooth" as Bluetooth
 import "calendar" as Calendar
 import "settings" as Settings
 import "settings/appearance" as Appearance
@@ -28,7 +29,8 @@ ShellRoot {
     sidebarConfigFile.setText(JSON.stringify({
       pinned: sidebarPinned,
       expanded: expanded,
-      edgeReveal: sidebarEdgeReveal
+      edgeReveal: sidebarEdgeReveal,
+      showBluetooth: Bluetooth.State.showInSidebar
     }, null, 2) + "\n");
   }
 
@@ -43,8 +45,17 @@ ShellRoot {
         root.expanded = parsed.expanded;
       if (typeof parsed.edgeReveal === "boolean")
         root.sidebarEdgeReveal = parsed.edgeReveal;
+      Bluetooth.State.showInSidebar = parsed.showBluetooth === true;
     } catch (e) {
       console.warn("pond sidebar: invalid sidebar.json:", e);
+    }
+  }
+
+  Connections {
+    target: Bluetooth.State
+    function onSidebarVisibilityRequested(visible) {
+      Bluetooth.State.showInSidebar = visible;
+      root.saveSidebarConfig();
     }
   }
 
