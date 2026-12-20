@@ -267,7 +267,7 @@ PanelWindow {
     active: root.presented && (root.modalOpen || opacity > 0)
     sourceComponent: ({
       wallpaper: wallpaperPage, information: informationPage, manual: manualPage, updates: updatesPage, display: displayPage, arrange: arrangePage,
-      system: systemPage, mouse: mousePage, keybinds: keybindsPage, password: passwordPage, lock: lockPage, keyboard: keyboardPage, time: timePage, timezone: timezonePage
+      system: systemPage, mouse: mousePage, zoom: zoomPage, keybinds: keybindsPage, password: passwordPage, lock: lockPage, keyboard: keyboardPage, time: timePage, timezone: timezonePage
     })[root.displayedPage] || appearancePage
     enabled: root.modalOpen
     opacity: root.modalOpen ? 1 : 0
@@ -354,6 +354,13 @@ PanelWindow {
   Component {
     id: mousePage
     System.Mouse {
+      availableHeight: Math.max(200, root.height - 70)
+      scale: Math.min(1, (root.width - 60) / implicitWidth)
+    }
+  }
+  Component {
+    id: zoomPage
+    System.Zoom {
       availableHeight: Math.max(200, root.height - 70)
       scale: Math.min(1, (root.width - 60) / implicitWidth)
     }

@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
+from functools import cache
 import json
 import os
 from pathlib import Path
 import subprocess
 import sys
 import time
-import xml.etree.ElementTree as ET
-
-from PyQt6.QtCore import QDateTime, QLocale, QTimeZone
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from kdl import atomic_write, get_properties, set_properties
@@ -16,8 +14,15 @@ CONFIG_HOME = Path(os.environ.get('XDG_CONFIG_HOME', Path.home() / '.config'))
 INPUT = CONFIG_HOME / 'niri/cfg/input.kdl'
 HYPR_INPUT_LUA = CONFIG_HOME / 'hypr/pond-input.lua'
 HYPR_INPUT_JSON = CONFIG_HOME / 'pond-interface/hypr-input.json'
+HYPR_ZOOM_LUA = CONFIG_HOME / 'hypr/pond-zoom.lua'
+ZOOM_DEFAULTS = {'enabled': True, 'sensitivity': 100, 'maximum': 8, 'tracking': 'follow'}
 IS_HYPRLAND = bool(os.environ.get('HYPRLAND_INSTANCE_SIGNATURE'))
-ENGLISH = QLocale('en_US')
+
+
+@cache
+def _qt():
+    from PyQt6.QtCore import QDateTime, QLocale, QTimeZone
+    return QDateTime, QTimeZone, QLocale('en_US')
 
 
 def run(*args, timeout=15):
@@ -26,7 +31,10 @@ def run(*args, timeout=15):
     return p.stdout
 
 
+# Each helper invocation is a fresh process. Share one XKB catalog within it.
+@cache
 def layouts():
+    import xml.etree.ElementTree as ET
     result = {}
     for rules in ('evdev.xml', 'evdev.extras.xml'):
         for layout in ET.parse(f'/usr/share/X11/xkb/rules/{rules}').iterfind('layoutList/layout'):
@@ -56,7 +64,7 @@ def _hypr_input_state():
     try:
         saved = json.loads(HYPR_INPUT_JSON.read_text())
         if isinstance(saved, dict):
-            defaults.update({k: v for k, v in saved.items() if k in ('kb_layout', 'kb_variant')})
+            defaults.update({k: v for k, v in saved.items() if k in ('kb_layout', 'kb_variant', 'zoom')})
             if isinstance(saved.get('pointers'), dict):
                 for dev in ('mouse', 'touchpad'):
                     if isinstance(saved['pointers'].get(dev), dict):
@@ -138,15 +146,17 @@ def keyboard():
 
 
 def zone(identifier, now):
+    _, QTimeZone, english = _qt()
     tz = QTimeZone(identifier.encode())
     offset = tz.offsetFromUtc(now)
-    label = tz.displayName(now, QTimeZone.NameType.LongName, ENGLISH)
+    label = tz.displayName(now, QTimeZone.NameType.LongName, english)
     return {'id': identifier, 'label': label, 'minutes': offset // 60,
             'offset': f'GMT{"-" if offset < 0 else "+"}{abs(offset) // 3600:02}:{abs(offset) // 60 % 60:02}',
             'search': label + ' ' + tz.abbreviation(now)}
 
 
 def timezones(current):
+    QDateTime, QTimeZone, _ = _qt()
     with open('/usr/share/zoneinfo/zone.tab') as table:
         identifiers = sorted(line.split('\t')[2].strip() for line in table if not line.startswith('#'))
     now = QDateTime.currentDateTimeUtc()
@@ -168,18 +178,22 @@ def pointer_settings(text, device):
 
 
 def status():
+    QDateTime, QTimeZone, _ = _qt()
     ids = {item['label']: item['id'] for item in layouts()}
     names = keyboard()['names']
     timezone = bytes(QTimeZone.systemTimeZoneId()).decode()
+    zoom = None
     if IS_HYPRLAND:
-        pointers = _hypr_input_state()['pointers']
+        state = _hypr_input_state()
+        pointers = state['pointers']
+        zoom = state.get('zoom', ZOOM_DEFAULTS)
     else:
         text = INPUT.read_text()
         pointers = {device: pointer_settings(text, device) for device in ('mouse', 'touchpad')}
     devices = subprocess.run(['udevadm', 'info', '--export-db', '--subsystem-match=input'], capture_output=True, text=True).stdout
     return {'selectedLanguages': [ids.get(name, name) for name in names], 'languageNames': names,
             'timezone': timezone, 'timezoneLabel': zone(timezone, QDateTime.currentDateTimeUtc())['label'],
-            'pointers': pointers,
+            'pointers': pointers, 'zoom': zoom,
             'pointerDevice': 'touchpad' if 'ID_INPUT_TOUCHPAD=1' in devices else 'mouse'}
 
 
@@ -198,9 +212,8 @@ def apply_languages(text, names):
 
 
 def toggle_language(identifier):
-    catalog = layouts()
-    labels = {item['id']: item['label'] for item in catalog}
-    ids = {item['label']: item['id'] for item in catalog}
+    labels = {item['id']: item['label'] for item in layouts()}
+    ids = {item['label']: item['id'] for item in layouts()}
     current = keyboard()
     unknown = [name for name in current['names'] if name not in ids]
     if unknown: raise ValueError('Unknown keyboard language: ' + unknown[0])
@@ -236,6 +249,27 @@ def set_timezone(identifier):
     return status()
 
 
+def set_zoom(key, value):
+    if not IS_HYPRLAND:
+        raise RuntimeError('Screen zoom requires Hyprland')
+    state = _hypr_input_state()
+    zoom = state.get('zoom', ZOOM_DEFAULTS).copy()
+    if key not in ZOOM_DEFAULTS:
+        raise ValueError('Unknown zoom option')
+    zoom[key] = json.loads(value)
+    if (type(zoom['enabled']) is not bool or zoom['sensitivity'] not in (25, 50, 75, 100, 150, 200)
+            or zoom['maximum'] not in (2, 4, 8, 16, 40) or zoom['tracking'] not in ('follow', 'edge', 'center')):
+        raise ValueError('Invalid zoom option')
+    args = [zoom['enabled'], zoom['sensitivity'], zoom['maximum'], zoom['tracking']]
+    call = 'pondConfigureZoom(' + ', '.join(map(json.dumps, args)) + ')'
+    run('hyprctl', 'eval', call)
+    # Keep zoom separate so changing it never reapplies keyboard or pointer settings.
+    atomic_write(HYPR_ZOOM_LUA, '-- Managed by Pond System Settings\n' + call + '\n')
+    HYPR_INPUT_JSON.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write(HYPR_INPUT_JSON, json.dumps(dict(state, zoom=zoom), indent=2) + '\n')
+    return {'zoom': zoom}
+
+
 def set_mouse(pointers):
     pointers = json.loads(pointers)
     if IS_HYPRLAND:
@@ -260,7 +294,8 @@ def set_mouse(pointers):
 if __name__ == '__main__':
     try:
         action, *args = sys.argv[1:]
-        print(json.dumps({'load': load, 'keyboard': toggle_language, 'timezone': set_timezone, 'mouse': set_mouse}[action](*args)))
+        print(json.dumps({'load': load, 'keyboard': toggle_language, 'timezone': set_timezone,
+                          'mouse': set_mouse, 'zoom': set_zoom}[action](*args)))
     except Exception as error:
         print(json.dumps({'error': str(error)}))
         sys.exit(1)

@@ -20,6 +20,13 @@ Settings.Modal {
       onClicked: Settings.State.openPage("mouse")
     }
     Settings.Field {
+      objectName: "systemZoom"
+      visible: Settings.State.supportsZoom
+      width: parent.width; navigation: true
+      title: "Screen zoom"; value: System.State.zoom ? (System.State.zoom.enabled ? "On" : "Off") : ""
+      onClicked: Settings.State.openPage("zoom")
+    }
+    Settings.Field {
       objectName: "systemKeybinds"
       width: parent.width; navigation: true
       title: "Keybinds"

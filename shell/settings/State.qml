@@ -48,9 +48,10 @@ Singleton {
       dot: true
     }
   ]
+  readonly property bool supportsZoom: !!Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")
   readonly property var pages: [
     "appearance", "wallpaper", "information", "manual", "updates", "display", "arrange", "system", "mouse", "keybinds", "password", "lock", "keyboard", "time", "timezone"
-  ]
+  ].concat(supportsZoom ? ["zoom"] : [])
   signal toast(string text)
 
   Timer {

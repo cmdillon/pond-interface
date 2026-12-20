@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Install the upstream plugin for this Hyprland ABI without requiring HyprPM.
+set -euo pipefail
+
+revision=3b58f95f7bdb63e30b3b9cc5a8ba431a49b0805c
+abi=$(Hyprland --version-json | jq -er '.abiHash')
+dest="$HOME/.local/lib/pond-interface/zoom/$abi"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+mkdir -p "$work/src" "$work/tests"
+for file in CMakeLists.txt LICENSE src/main.cpp src/zoom_math.hpp tests/zoom_math_test.cpp; do
+    curl -fsSL --retry 2 "https://raw.githubusercontent.com/aastrand/hyprland-macos-zoom/$revision/$file" -o "$work/$file"
+done
+# The upstream math test uses assert(), so keep assertions enabled.
+cmake -S "$work" -B "$work/build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS_RELEASE=-O2
+cmake --build "$work/build" --parallel 2
+ctest --test-dir "$work/build" --output-on-failure
+
+# Replace the file atomically in case an earlier build is still mapped.
+mkdir -p "$dest"
+install -m644 "$work/LICENSE" "$dest/LICENSE"
+install -m755 "$work/build/macos-zoom.so" "$dest/macos-zoom.so.new"
+mv "$dest/macos-zoom.so.new" "$dest/macos-zoom.so"
+echo "Installed $dest/macos-zoom.so"
+echo "Pond will load it on the next matching Hyprland session."

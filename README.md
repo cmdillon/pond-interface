@@ -14,6 +14,14 @@ This repo features the core interface elements of Pond:
 
 On Hyprland, install [Pond Spatial Overview](https://gitlab.com/cmdillon/pond-spatial-overview) with its `./install` script and reload Pond. Super + O opens the spatial grid. Super + Shift + O opens the classic overview, which also serves as the fallback when the extension is unavailable.
 
+### Screen zoom on Hyprland
+
+Hold **Super + Alt** and scroll to zoom. **Super + Alt + 0** resets the display under the pointer. In **Settings → System → Screen zoom**, you can turn zoom off, adjust sensitivity, set a maximum, and choose how the view follows the pointer.
+
+Pond supports stepped mouse wheel zoom out of the box. For continuous wheel and trackpad zoom, run [`./config/hypr/install-zoom`](./config/hypr/install-zoom) from this checkout. It downloads a pinned revision of [hyprland-macos-zoom](https://github.com/aastrand/hyprland-macos-zoom), builds and tests it, and installs it for your user. The build needs matching Hyprland development headers and dependencies, a C++23 compiler, CMake 3.27+, pkg-config, curl and jq.
+
+Pond loads the matching plugin at the next Hyprland login. Rerun the installer after updating Hyprland. If the compositor ABI changes, Pond uses stepped zoom until a matching build is available. If you already load the plugin through HyprPM, skip the installer.
+
 ---
 
 ![Pond lock screen](./docs/media/lock-screen.gif)

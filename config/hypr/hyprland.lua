@@ -41,6 +41,16 @@ hl.env("XDG_SESSION_DESKTOP", "Hyprland")
 -------------------
 
 hl.on("hyprland.start", function()
+    -- Only load a build matching this running compositor. Loading reloads the config.
+    if not hl.plugin.macos_zoom then
+        hl.exec_cmd([[
+            dir="$HOME/.local/lib/pond-interface/zoom"
+            [ -d "$dir" ] || exit 0
+            abi=$(hyprctl -j version | jq -er .abiHash) || exit 0
+            plugin="$dir/$abi/macos-zoom.so"
+            if [ -f "$plugin" ]; then hyprctl plugin load "$plugin"; fi
+        ]])
+    end
     -- Polkit authentication is handled natively by Pond's Quickshell Polkit.Window on WlrLayer.Overlay
     -- (so password prompts appear directly over Settings/Updates without hiding them).
     -- hl.exec_cmd("systemctl --user start hyprpolkitagent.service || /usr/lib/hyprpolkitagent/hyprpolkitagent")
@@ -123,6 +133,7 @@ hl.curve("quick",          { type = "bezier", points = { {0.15, 0},   {0.1, 1}  
 hl.curve("easy",           { type = "spring", mass = 1, stiffness = 260, damping = 26 })
 
 hl.animation({ leaf = "global",        enabled = true, speed = 10,   bezier = "default" })
+hl.animation({ leaf = "zoomFactor",    enabled = true, speed = 2.5,  bezier = "quick" })
 hl.animation({ leaf = "border",        enabled = true, speed = 5.0,  bezier = "easeOutQuint" })
 hl.animation({ leaf = "windows",       enabled = true, speed = 4.5,  spring = "easy" })
 hl.animation({ leaf = "windowsIn",     enabled = true, speed = 4.0,  spring = "easy", style = "popin 90%" })
@@ -418,8 +429,64 @@ hl.bind(mainMod .. " + X", hl.dsp.exec_cmd(shellCmd .. " ipc call power toggle")
 hl.bind("CTRL + ALT + Delete", hl.dsp.exit())
 hl.bind(mainMod .. " + SHIFT + P", hl.dsp.dpms("off"))
 
+-- Screen zoom. The plugin consumes continuous axis events itself. Ordinary
+-- wheel bindings are only needed for the native, stepped fallback.
+local zoomKeys = mainMod .. " + ALT + "
+local zoomBinds = {}
+local boundZoomPlugin, wheelStep, wheelLimit
+function pondConfigureZoom(enabled, sensitivity, maximum, tracking)
+    local plugin = hl.plugin.macos_zoom
+    -- 100% corresponds to the upstream sensitivity of 0.01 and a 1.2× wheel step.
+    local speed = sensitivity / 100
+    local cfg = {
+        cursor = {
+            zoom_detached_camera = tracking == "edge",
+            zoom_rigid = tracking == "center",
+        },
+    }
+    if not enabled then cfg.cursor.zoom_factor = 1 end
+    if plugin then
+        cfg.plugin = { macos_zoom = {
+            raw_scroll = enabled, modifier = mainMod .. "+ALT", consume_scroll = true,
+            sensitivity = speed * 0.01, max_factor = maximum,
+            independent_displays = enabled,
+        } }
+    end
+    hl.config(cfg)
+    -- Disabling must also restore magnified displays away from the pointer.
+    if plugin and not enabled then plugin.adjust("reset") end
+    -- The optional shortcut guide shares this Lua state. Reserve the chord
+    -- for both smooth and stepped zoom, including live Settings changes.
+    pondZoomModifierMask = enabled and (64 | 8) or nil -- Super + Alt
+
+    -- Keep the bindings in place when only speed, limit or tracking changes.
+    wheelStep, wheelLimit = 1 + speed * 0.2, maximum
+    if enabled and #zoomBinds > 0 and boundZoomPlugin == plugin then return end
+    for _, bind in ipairs(zoomBinds) do bind:unbind() end
+    zoomBinds = {}
+    boundZoomPlugin = plugin
+    if not enabled then return end
+
+    local function bind(key, description, action)
+        table.insert(zoomBinds, hl.bind(zoomKeys .. key, action, { description = description }))
+    end
+    local function nativeZoom(factor)
+        hl.config({ cursor = { zoom_factor = math.max(1, math.min(wheelLimit, factor)) } })
+    end
+    if not plugin then
+        bind("mouse_up", "Zoom in", function() nativeZoom(hl.get_config("cursor.zoom_factor") * wheelStep) end)
+        bind("mouse_down", "Zoom out", function() nativeZoom(hl.get_config("cursor.zoom_factor") / wheelStep) end)
+    end
+    bind("0", "Reset screen zoom", function()
+        if plugin then plugin.adjust("reset") else nativeZoom(1) end
+    end)
+end
+
 -- Optional Pond Settings GUI overrides (input & displays)
 pcall(dofile, configHome .. "/hypr/pond-input.lua")
+if not pcall(dofile, configHome .. "/hypr/pond-zoom.lua") then
+    pondConfigureZoom(true, 100, 8, "follow")
+end
 pcall(dofile, configHome .. "/hypr/pond-displays.lua")
 
 -- Optional per-user shortcuts and settings
