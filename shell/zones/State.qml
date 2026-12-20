@@ -307,7 +307,7 @@ Singleton {
     return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
   }
 
-  function snapToNormalized(outputName, normRect, windowAddress, screenFallback) {
+  function snapToNormalized(outputName, normRect, windowAddress, screenFallback, destination) {
     if (!normRect) return;
     const out = outputName || activeOutputName();
     const area = workArea(out, screenFallback);
@@ -325,10 +325,12 @@ Singleton {
       + "  local raw = tostring(w.address or \"\"); "
       + "  local sel = \"address:\" .. (raw:sub(1, 2) == \"0x\" and raw or (\"0x\" .. raw)); "
       + "  if not w.floating then hl.dispatch(hl.dsp.window.float({ action = \"enable\", window = sel })) end; "
+      + (destination ? "hl.dispatch(hl.dsp.window.move({ workspace = " + Number(destination)
+          + ", follow = false, window = sel })); " : "")
       + "  hl.dispatch(hl.dsp.window.resize({ x = " + w + ", y = " + h + ", relative = false, window = sel })); "
       + "  hl.dispatch(hl.dsp.window.move({ x = " + globalX + ", y = " + globalY + ", relative = false, window = sel })); "
-      + "  hl.dispatch(hl.dsp.focus({ window = sel })); "
-      + "  hl.dispatch(hl.dsp.window.alter_zorder({ mode = \"top\", window = sel })); "
+      + (destination ? "" : "  hl.dispatch(hl.dsp.focus({ window = sel })); "
+          + "  hl.dispatch(hl.dsp.window.alter_zorder({ mode = \"top\", window = sel })); ")
       + "end";
 
     Shell.NiriMsg.evalHypr(lua, () => Shell.NiriMsg.refresh());

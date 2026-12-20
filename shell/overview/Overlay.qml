@@ -5,7 +5,7 @@ import Quickshell.Wayland
 import "." as Overview
 import ".." as Shell
 
-// Pond Overview (Super + O) with 3 live-switchable, fully theme-reactive styles
+// Pond Overview (Super + Shift + O) with 3 live-switchable, fully theme-reactive styles
 // (Floating Gallery, Spatial Workspace Stage, Editorial Split) + Visual Alt+Tab Switcher.
 Scope {
   id: root
@@ -28,7 +28,7 @@ Scope {
       WlrLayershell.exclusionMode: ExclusionMode.Ignore
 
       readonly property bool isSwitcher: Overview.State.mode === "switcher"
-      readonly property string style: Overview.State.overviewStyle
+      readonly property string style: Overview.State.mode === "spatial" ? "spatial" : Overview.State.overviewStyle
       readonly property color accentColor: Shell.Theme.colors.accent
       readonly property color accentInk: Shell.Theme.colors.dismissGlyph
       readonly property color textColor: Shell.Theme.colors.text
@@ -58,7 +58,7 @@ Scope {
         Overview.State.workspaceFilter;
         Overview.State.stageWorkspaceId;
         Overview.State.searchQuery;
-        return Overview.State.filteredOverviewWindows();
+        return style === "spatial" ? [] : Overview.State.filteredOverviewWindows();
       }
       readonly property var activeWorkspaces: {
         Shell.NiriMsg._windows;
@@ -80,6 +80,8 @@ Scope {
         Component.onCompleted: forceActiveFocus()
 
         Keys.onReleased: event => {
+          // Update the snap preview even when the pointer stays still.
+          if (spatial.item?.keyReleased) spatial.item.keyReleased(event);
           if (panel.isSwitcher && (event.key === Qt.Key_Alt || event.key === Qt.Key_Meta)) {
             Overview.State.confirmSelection();
             event.accepted = true;
@@ -87,6 +89,17 @@ Scope {
         }
 
         Keys.onPressed: event => {
+          if (event.key === Qt.Key_O && (event.modifiers & Qt.MetaModifier)) {
+            if (event.modifiers & Qt.ShiftModifier) Overview.State.toggleOverview();
+            else Overview.State.toggleSpatial();
+            event.accepted = true;
+            return;
+          }
+          if (spatial.item) {
+            spatial.item.key(event);
+            event.accepted = true;
+            return;
+          }
           if (event.key === Qt.Key_Escape) {
             if (!panel.isSwitcher && Overview.State.searchQuery !== "") {
               Overview.State.searchQuery = "";
@@ -180,7 +193,13 @@ Scope {
         }
       }
 
-      // ================================================================
+      Overview.SpatialHost {
+        id: spatial
+        anchors.fill: parent
+        outputName: panel.modelData.name
+        active: panel.visible && panel.style === "spatial"
+      }
+
       // MODE A: VISUAL MRU ALT+TAB SWITCHER
       // ================================================================
       Overview.GlassSurface {

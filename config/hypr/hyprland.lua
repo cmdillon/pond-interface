@@ -171,26 +171,40 @@ end
 
 -- Lock the axis at gesture start. Accumulate signed motion so reversing or
 -- cancelling a swipe doesn't create a workspace.
+local function overviewVisible()
+    for _, layer in ipairs(hl.get_layers({ namespace = "pond-overview" })) do
+        if layer.mapped then return true end
+    end
+    return false
+end
+
 local function gridGesture(axis, direction)
-    local distance, samples
+    local distance, inOverview
     hl.gesture({
         fingers = 3,
         direction = direction,
         action = {
-            start = function() distance, samples = 0, 0 end,
+            start = function() distance, inOverview = 0, overviewVisible() end,
             update = function(event)
                 distance = distance + event.delta[axis]
-                samples = samples + 1
             end,
             finish = function(event)
-                if event.cancelled or samples == 0 or distance == 0 then return end
+                if event.cancelled or not distance or distance == 0 then return end
+                -- Touchpads report at different rates. Use net travel, not
+                -- average delta per event, and keep a small dead zone.
                 local threshold = hl.get_config("gestures.workspace_swipe_distance")
                     * hl.get_config("gestures.workspace_swipe_cancel_ratio")
-                local speed = hl.get_config("gestures.workspace_swipe_min_speed_to_force")
-                if math.abs(distance) < threshold and (speed == 0 or math.abs(distance) / samples < speed) then return end
+                if math.abs(distance) < math.min(60, threshold) then return end
+                if inOverview ~= overviewVisible() then return end
                 local step = distance > 0 and 1 or -1
                 if hl.get_config("gestures.workspace_swipe_invert") then step = -step end
-                gridStep(axis == "x" and step or 0, axis == "y" and step or 0)
+                if inOverview then
+                    local key = axis == "x" and (step > 0 and "right" or "left")
+                        or (step > 0 and "down" or "up")
+                    hl.dispatch(hl.dsp.exec_cmd(shellCmd .. " ipc call overview navigate " .. key))
+                else
+                    gridStep(axis == "x" and step or 0, axis == "y" and step or 0)
+                end
             end,
         },
     })
@@ -332,8 +346,15 @@ hl.bind(mainMod .. " + Left",  hl.dsp.focus({ direction = "left" }))
 hl.bind(mainMod .. " + Right", hl.dsp.focus({ direction = "right" }))
 hl.bind(mainMod .. " + Up",    hl.dsp.focus({ direction = "up" }))
 hl.bind(mainMod .. " + Down",  hl.dsp.focus({ direction = "down" }))
--- Visual Overview (Super + O) & Visual MRU Alt+Tab Switcher
-hl.bind(mainMod .. " + O",    hl.dsp.exec_cmd(shellCmd .. " ipc call overview toggle"))
+-- Spatial overview, classic overview and MRU window switcher
+hl.bind(mainMod .. " + O", hl.dsp.exec_cmd(shellCmd .. " ipc call overview spatial"))
+hl.bind(mainMod .. " + SHIFT + O", hl.dsp.exec_cmd(shellCmd .. " ipc call overview toggle"))
+hl.gesture({
+    fingers = 4, direction = "up",
+    action = { finish = function(event)
+        if not event.cancelled then hl.dispatch(hl.dsp.exec_cmd(shellCmd .. " ipc call overview spatial")) end
+    end },
+})
 hl.bind("ALT + Tab",          hl.dsp.exec_cmd(shellCmd .. " ipc call overview switchNext"))
 hl.bind("ALT + SHIFT + Tab",  hl.dsp.exec_cmd(shellCmd .. " ipc call overview switchPrev"))
 

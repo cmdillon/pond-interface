@@ -84,19 +84,19 @@ Rectangle {
     Timer {
       id: captureSettle
       interval: 120
-      onTriggered: if (card.waylandToplevel) liveView.captureFrame()
+      onTriggered: if (Overview.State.visible && card.waylandToplevel) liveView.captureFrame()
     }
 
     Connections {
       target: card
       function onWaylandToplevelChanged() {
-        if (card.waylandToplevel) {
+        if (Overview.State.visible && card.waylandToplevel) {
           liveView.captureFrame();
           captureSettle.restart();
         }
       }
       function onWindowDataChanged() {
-        if (card.waylandToplevel && card.windowData && card.windowData.isFocused)
+        if (Overview.State.visible && card.waylandToplevel && card.windowData && card.windowData.isFocused)
           captureSettle.restart();
       }
     }
@@ -104,13 +104,17 @@ Rectangle {
     Connections {
       target: Overview.State
       function onVisibleChanged() {
-        if (Overview.State.visible && card.waylandToplevel)
+        if (Overview.State.visible && card.waylandToplevel) {
           liveView.captureFrame();
+          captureSettle.restart();
+        } else {
+          captureSettle.stop();
+        }
       }
     }
 
     Component.onCompleted: {
-      if (card.waylandToplevel) {
+      if (Overview.State.visible && card.waylandToplevel) {
         liveView.captureFrame();
         captureSettle.restart();
       }

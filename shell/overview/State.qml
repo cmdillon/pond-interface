@@ -8,14 +8,14 @@ import Quickshell.Hyprland
 import ".." as Shell
 import "../zones" as Zones
 
-// State and IPC controller for Pond's Visual Overview (Super + O)
+// State and IPC controller for Pond's Visual Overview (Super + Shift + O)
 // with 3 switchable Pond-native styles (gallery, stage, split) and
 // MRU Visual Window Switcher (Alt + Tab).
 Singleton {
   id: root
 
   property bool visible: false
-  // "overview" or "switcher"
+  // "spatial", "overview" or "switcher"
   property string mode: "overview"
   // "gallery" | "stage" | "split" (persisted to ~/.config/pond-interface/overview.json)
   property string overviewStyle: "stage"
@@ -245,14 +245,14 @@ Singleton {
     Shell.NiriMsg.focusWorkspace(wsId);
   }
 
-  function openOverview() {
+  function openOverview(spatial = false) {
     Hyprland.refreshToplevels();
     Shell.NiriMsg.refresh();
     _syncSwitcherModel();
     targetOutputName = Shell.NiriMsg.focusedOutputName || Shell.Displays.primary || "";
     const focusedWs = Shell.NiriMsg.workspaces.find(w => w.isFocused) || Shell.NiriMsg.workspaces[0];
     stageWorkspaceId = focusedWs ? focusedWs.id : 1;
-    mode = "overview";
+    mode = spatial ? "spatial" : "overview";
     workspaceFilter = 0;
     searchQuery = "";
     selectedIndex = 0;
@@ -262,6 +262,13 @@ Singleton {
   function toggleOverview() {
     if (visible && mode === "overview") close();
     else openOverview();
+  }
+
+  property bool spatialAvailable: Quickshell.env("POND_SPATIAL_OVERVIEW") !== "0"
+  function toggleSpatial() {
+    if (!spatialAvailable) toggleOverview();
+    else if (visible && mode === "spatial") close();
+    else openOverview(true);
   }
 
   function stepSwitcher(delta) {
@@ -300,9 +307,17 @@ Singleton {
     workspaceFilter = 0;
   }
 
+  signal spatialNavigation(int key)
+
   IpcHandler {
     target: "overview"
+    function navigate(direction: string): void {
+      if (!root.visible || root.mode !== "spatial") return;
+      const key = { left: Qt.Key_Left, right: Qt.Key_Right, up: Qt.Key_Up, down: Qt.Key_Down }[direction];
+      if (typeof key === "number") root.spatialNavigation(key);
+    }
     function toggle(): void { root.toggleOverview(); }
+    function spatial(): void { root.toggleSpatial(); }
     function open(): void { root.openOverview(); }
     function close(): void { root.close(); }
     function switchNext(): void { root.stepSwitcher(1); }
