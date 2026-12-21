@@ -6,13 +6,11 @@ import "../.." as Shell
 import "../../updates" as Updates
 import QtQuick.Controls
 
-Settings.Modal {
+Settings.Page {
   id:root
   objectName:"informationPanel"
   title:"Information"
   contentHeight:628
-  onBackRequested:Settings.State.back()
-  Keys.onEscapePressed:Settings.State.back()
   readonly property var rows: [
     {key:"os", label:"OS", y:92, line:130},
     {key:"host", label:"Host", y:144, line:184},

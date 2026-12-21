@@ -4,10 +4,10 @@ import Quickshell.Io
 import ".." as Settings
 import "../.." as Shell
 
-Settings.Modal {
+Settings.Page {
   id: root
   objectName: "passwordPanel"
-  title: "Change password"; closeLabel: "Back to System"; bodyTop: 72
+  title: "Change password"; bodyTop: 72
   implicitWidth: 390
   contentHeight: 373
   readonly property color errorColor: "#FA6D80"
@@ -16,8 +16,6 @@ Settings.Modal {
   property Item failed: null
   property string failedText
   readonly property Item errorField: mismatch ? again : failed
-  onBackRequested: Settings.State.back()
-  Keys.onEscapePressed: Settings.State.back()
 
   function submit() {
     if (!ready) return;

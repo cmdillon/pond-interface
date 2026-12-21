@@ -11,6 +11,16 @@ import Quickshell.Networking
 Singleton {
   id: root
 
+  readonly property var securityOptions: [
+    { label: "Open (No password)", mode: "open" },
+    { label: "Enhanced Open (OWE)", mode: "owe" },
+    { label: "WPA Personal (Legacy)", mode: "wpa" },
+    { label: "WPA2 Personal", mode: "wpa2" },
+    { label: "WPA2/WPA3 Personal", mode: "wpa-psk" },
+    { label: "WPA3 Personal Only", mode: "sae" },
+    { label: "WPA2/3 Enterprise", mode: "wpa-eap" },
+    { label: "WEP Key (Legacy)", mode: "wep" }
+  ]
   readonly property bool enabled: Networking.wifiEnabled
   readonly property var adapters: Networking.devices.values.filter(d => d.type === DeviceType.Wifi)
   readonly property var adapter: adapters.find(d => d.connected) || adapters[0] || null
@@ -51,6 +61,7 @@ Singleton {
   property string statusText: ""
   property string pendingSsid: ""
   property bool panelOpen: false
+  property bool settingsOpen: false
   property var rateConsumers: []
   readonly property bool ratesRequested: panelOpen || rateConsumers.length > 0
   readonly property bool samplingRates: ratesRequested && rateDevice !== ""
@@ -63,16 +74,17 @@ Singleton {
   property string _actionKind: ""
   property string _actionError: ""
   property string _connectionUuid: ""
+  property var _previousProfiles: []
   property bool _passwordFailed: false
   property var _actionQueue: []
-  property bool _actionSequenceActive: false
+  property bool busy: false
 
   signal actionFinished(string kind, bool success, string message)
 
   Binding {
     target: root.adapter
     property: "scannerEnabled"
-    value: root.panelOpen
+    value: root.panelOpen || root.settingsOpen
     when: root.adapter !== null
     restoreMode: Binding.RestoreBindingOrValue
   }
@@ -121,7 +133,7 @@ Singleton {
     });
   }
 
-  function connectNetwork(ssid, password, hidden, securityMode, enterprise) {
+  function connectNetwork(ssid, password, hidden, securityMode, enterprise, autoConnect) {
     const target = String(ssid || "");
     if (target === "")
       return;
@@ -135,6 +147,8 @@ Singleton {
         "802-11-wireless.ssid", target,
         "802-11-wireless.hidden", hidden ? "yes" : "no"
       ];
+      if (autoConnect !== undefined)
+        addCommand.push("connection.autoconnect", autoConnect ? "yes" : "no");
       if (device !== "")
         addCommand.push("ifname", device);
 
@@ -230,15 +244,17 @@ Singleton {
   }
 
   function runActionSequence(kind, commands, ssid, connectionUuid) {
-    if (actionProcess.running || _actionSequenceActive
+    if (actionProcess.running || busy
         || !commands || commands.length === 0)
       return;
     _actionKind = kind;
     _actionError = "";
     _connectionUuid = String(connectionUuid || "");
+    _previousProfiles = kind === "connect"
+        ? networks.find(n => n.ssid === ssid)?.uuids || [] : [];
     _passwordFailed = false;
     _actionQueue = commands.slice(1);
-    _actionSequenceActive = true;
+    busy = true;
     pendingSsid = ssid;
     phase = kind === "connect" ? "connecting" : "working";
     statusText = kind === "connect"
@@ -342,7 +358,9 @@ Singleton {
         root._passwordFailed = true;
         const network = root.adapter && root.adapter.networks.values
             .find(n => n.name === root.pendingSsid);
-        const uuid = root._connectionUuid || (network?.nmSettings[0]?.uuid) || "";
+        // A failed attempt must never remove a profile that was already saved.
+        const candidate = root._connectionUuid || network?.nmSettings[0]?.uuid || "";
+        const uuid = root._previousProfiles.includes(candidate) ? "" : candidate;
         root._connectionUuid = uuid;
         root._actionQueue = uuid
             ? [["/usr/bin/nmcli", "connection", "delete", "uuid", uuid]] : [];
@@ -357,7 +375,7 @@ Singleton {
         return;
       }
       root._actionQueue = [];
-      root._actionSequenceActive = false;
+      root.busy = false;
       const succeeded = success && !root._passwordFailed;
       if (root._passwordFailed && !success && root._connectionUuid !== "")
         console.warn("Failed Wi-Fi profile cleanup:", root._actionError);

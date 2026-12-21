@@ -5,15 +5,13 @@ import "." as System
 import ".." as Settings
 import "../.." as Shell
 
-Settings.Modal {
+Settings.Page {
   id: root
   objectName: "mousePanel"
-  title: "Mouse sensitivity"; closeLabel: "Back to System"; bodyTop: 92
+  title: "Mouse sensitivity"; bodyTop: 92
   contentHeight: fields.height + 30
   property string device: System.State.pointerDevice
   readonly property var preferences: System.State.pointers[device]
-  onBackRequested: Settings.State.back()
-  Keys.onEscapePressed: Settings.State.back()
   overlay: Settings.Switcher {
     objectName: "pointerDevice"
     anchors.right: parent.right; anchors.rightMargin: 30
@@ -70,7 +68,7 @@ Settings.Modal {
           handle: Rectangle {
             x: slider.leftPadding + slider.visualPosition * slider.availableWidth - width / 2
             width: 24; height: 24; radius: 12
-            color: "#e7e7e7"; border.width: 2; border.color: Qt.tint(root.color, field.color)
+            color: "#e7e7e7"; border.width: 2; border.color: Qt.tint(Shell.Theme.colors.modalSurface, field.color)
           }
           HoverHandler { cursorShape: Qt.PointingHandCursor }
         }

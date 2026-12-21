@@ -4,13 +4,11 @@ import "." as System
 import ".." as Settings
 import "../.." as Shell
 
-Settings.Modal {
+Settings.Page {
   id: root
   objectName: "timePanel"
-  title: "Time"; closeLabel: "Back to System"; bodyTop: 92
+  title: "Time"; bodyTop: 92
   contentHeight: fields.height + 30
-  onBackRequested: Settings.State.back()
-  Keys.onEscapePressed: Settings.State.back()
   Column {
     id: fields
     x: 30; width: root.width - 60; spacing: 8

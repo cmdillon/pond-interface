@@ -23,7 +23,6 @@ PanelWindow {
   property int revealStep: -1
   property var revealRanks: []
   readonly property int cardCount: primaryButtons.length + Settings.State.sessionButtons.length
-  property string displayedPage: Settings.State.page || "appearance"
 
   readonly property bool targetOpen: Settings.State.opened
       && Settings.State.outputName === (menuScreen ? menuScreen.name : "")
@@ -65,13 +64,13 @@ PanelWindow {
   onVisibleChanged: {
     if (visible) {
       cardBlur.changed();
-      if (modalOpen && modal.item)
-        Qt.callLater(() => { if (root.visible && root.modalOpen && modal.item) modal.item.forceActiveFocus(); });
+      if (modalOpen && modal.currentItem)
+        Qt.callLater(() => { if (root.visible && root.modalOpen && modal.currentItem) modal.focusPage(); });
     }
   }
   Region {
     id: cardBlur
-    regions: Array.from(composition.children).concat(profileSelector, tray, modal.item)
+    regions: Array.from(composition.children).concat(profileSelector, tray, modal)
         .filter(Boolean).map(item => item.blurRegion).filter(Boolean)
   }
 
@@ -105,17 +104,10 @@ PanelWindow {
   }
   onCardsOpenChanged: if (cardsOpen) beginOpen()
   Connections {
-    target: Settings.State
-    function onPageChanged() {
-      // Retain the outgoing page until its exit transition finishes.
-      if (Settings.State.page !== "") root.displayedPage = Settings.State.page;
-    }
-  }
-  Connections {
     target: Polkit.State
     function onActiveChanged() {
-      if (!Polkit.State.active && root.visible && root.modalOpen && modal.item)
-        Qt.callLater(() => { if (root.visible && root.modalOpen && modal.item) modal.item.forceActiveFocus(); });
+      if (!Polkit.State.active && root.visible && root.modalOpen && modal.currentItem)
+        Qt.callLater(() => { if (root.visible && root.modalOpen && modal.currentItem) modal.focusPage(); });
     }
   }
   Connections {
@@ -259,25 +251,18 @@ PanelWindow {
     }
   }
 
-  // Keep navigation, transitions, and outside-click dismissal in the host.
-  Loader {
+  Settings.Modal {
     id: modal
     z: 3
     anchors.centerIn: parent
-    active: root.presented && (root.modalOpen || opacity > 0)
-    sourceComponent: ({
-      wallpaper: wallpaperPage, information: informationPage, manual: manualPage, updates: updatesPage, display: displayPage, arrange: arrangePage,
-      system: systemPage, mouse: mousePage, keybinds: keybindsPage, password: passwordPage, lock: lockPage, keyboard: keyboardPage, time: timePage, timezone: timezonePage
-    })[root.displayedPage] || appearancePage
-    enabled: root.modalOpen
-    opacity: root.modalOpen ? 1 : 0
-    scale: root.modalOpen ? 1 : 0.96
-    Behavior on opacity {
-      enabled: root.displayedPage !== "appearance"
-      NumberAnimation { duration: Settings.Style.closeDuration; easing.type: Easing.OutCubic }
-    }
-    Behavior on scale { NumberAnimation { duration: Settings.Style.closeDuration; easing.type: Easing.OutCubic } }
-    onLoaded: item.forceActiveFocus()
+    opened: root.modalOpen
+    categoryTitle: root.primaryButtons.find(button => button.page === modal.displayed[0]?.name)?.name ?? ""
+    pages: Object.assign({}, Settings.State.networkExtension?.pages, {
+      appearance: appearancePage, wallpaper: wallpaperPage, display: displayPage, arrange: arrangePage,
+      information: informationPage, manual: manualPage, updates: updatesPage, system: systemPage,
+      mouse: mousePage, keybinds: keybindsPage, password: passwordPage, lock: lockPage,
+      keyboard: keyboardPage, time: timePage, timezone: timezonePage
+    })
     onXChanged: cardBlur.changed()
     onYChanged: cardBlur.changed()
     onScaleChanged: cardBlur.changed()
@@ -309,117 +294,35 @@ PanelWindow {
       function onToast(text) { toastLabel.text = text; toastTimer.restart(); }
     }
   }
-  Component {
-    id: displayPage
-    Display.Panel {
-      availableHeight: root.height - 80
-      scale: Math.min(1, (root.width - 60) / implicitWidth)
-    }
-  }
-  Component {
-    id: arrangePage
-    Display.Arrange {
-      availableHeight: root.height - 80
-      scale: Math.min(1, (root.width - 60) / implicitWidth)
-    }
-  }
-  Component {
-    id: appearancePage
-    Appearance.Panel {
-      availableHeight: Math.max(200, root.height - 70)
-      scale: Math.min(1, (root.width - 60) / implicitWidth)
-    }
-  }
-  Component {
-    id: wallpaperPage
-    Appearance.WallpaperPicker {
-      availableHeight: Math.max(200, root.height - 70)
-      scale: Math.min(1, (root.width - 60) / implicitWidth)
-    }
-  }
-  Component {
-    id: informationPage
-    Information.Panel {
-      availableHeight: Math.max(200, root.height - 70)
-      scale: Math.min(1, (root.width - 60) / implicitWidth)
-    }
-  }
-  Component {
-    id: systemPage
-    System.Panel {
-      availableHeight: Math.max(200, root.height - 70)
-      scale: Math.min(1, (root.width - 60) / implicitWidth)
-    }
-  }
-  Component {
-    id: mousePage
-    System.Mouse {
-      availableHeight: Math.max(200, root.height - 70)
-      scale: Math.min(1, (root.width - 60) / implicitWidth)
-    }
-  }
-  Component {
-    id: keybindsPage
-    System.Keybinds {
-      availableHeight: Math.max(200, root.height - 70)
-      scale: Math.min(1, (root.width - 60) / implicitWidth)
-    }
-  }
-  Component {
-    id: passwordPage
-    System.Password {
-      availableHeight: Math.max(200, root.height - 70)
-      scale: Math.min(1, (root.width - 60) / implicitWidth)
-    }
-  }
-  Component {
-    id: lockPage
-    System.Lock {
-      availableHeight: Math.max(200, root.height - 70)
-      scale: Math.min(1, (root.width - 60) / implicitWidth)
-    }
-  }
+  Component { id: displayPage; Display.Panel {} }
+  Component { id: arrangePage; Display.Arrange {} }
+  Component { id: appearancePage; Appearance.Panel {} }
+  Component { id: wallpaperPage; Appearance.WallpaperPicker {} }
+  Component { id: informationPage; Information.Panel {} }
+  Component { id: systemPage; System.Panel {} }
+  Component { id: mousePage; System.Mouse {} }
+  Component { id: keybindsPage; System.Keybinds {} }
+  Component { id: passwordPage; System.Password {} }
+  Component { id: lockPage; System.Lock {} }
   Component {
     id: keyboardPage
     System.Picker {
       title: "Keyboard language"; placeholder: "Search languages"; multiple: true
       options: System.State.languages; selected: System.State.selectedLanguages
       onPicked: id => System.State.toggleLanguage(id)
-      availableHeight: Math.max(200, root.height - 70)
-      scale: Math.min(1, (root.width - 60) / implicitWidth)
     }
   }
-  Component {
-    id: timePage
-    System.Time {
-      availableHeight: Math.max(200, root.height - 70)
-      scale: Math.min(1, (root.width - 60) / implicitWidth)
-    }
-  }
+  Component { id: timePage; System.Time {} }
   Component {
     id: timezonePage
     System.Picker {
       title: "Timezone"; placeholder: "Search timezone"
       options: System.State.timezones; selected: [System.State.timezone]
       onPicked: id => System.State.setTimezone(id)
-      availableHeight: Math.max(200, root.height - 70)
-      scale: Math.min(1, (root.width - 60) / implicitWidth)
     }
   }
-  Component {
-    id: manualPage
-    Manual.Panel {
-      availableHeight: Math.max(200, root.height - 70)
-      scale: Math.min(1, (root.width - 60) / implicitWidth)
-    }
-  }
-  Component {
-    id: updatesPage
-    Updates.Panel {
-      availableHeight: Math.max(200, root.height - 70)
-      scale: Math.min(1, (root.width - 60) / implicitWidth)
-    }
-  }
+  Component { id: manualPage; Manual.Panel {} }
+  Component { id: updatesPage; Updates.Panel {} }
   Item {
     focus: root.cardsOpen
     Keys.onEscapePressed: Settings.State.close()
