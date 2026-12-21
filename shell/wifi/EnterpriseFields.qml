@@ -42,12 +42,13 @@ Column {
   function focusEditor() { username.focusEditor(); }
 
   component InputField: Field {
+    width: parent.width
     onFocusedChanged: if (focused) root.fieldFocused(this)
   }
 
   component FormRow: Column {
     property string label
-    width: PanelStyle.fieldWidth
+    width: root.width
     spacing: 5
     Text {
       text: parent.label
@@ -75,6 +76,7 @@ Column {
   FormRow {
     label: "Authentication"
     SelectField {
+      width: parent.width
       text: root.eap.toUpperCase()
       onActiveFocusChanged: if (activeFocus) root.fieldFocused(this)
       onClicked: root.menuRequested({setting: "eap", options: root.eapOptions,
@@ -85,6 +87,7 @@ Column {
     label: "Inner authentication"
     visible: root.innerOptions.length > 1
     SelectField {
+      width: parent.width
       text: root.innerOptions.find(option => option.mode === root.innerAuth)?.label || ""
       onActiveFocusChanged: if (activeFocus) root.fieldFocused(this)
       onClicked: root.menuRequested({setting: "inner", options: root.innerOptions,

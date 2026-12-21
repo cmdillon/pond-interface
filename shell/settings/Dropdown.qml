@@ -73,7 +73,11 @@ FocusScope {
           color: Shell.Theme.sidebarDivider
         }
         HoverHandler { id: hover; cursorShape: option.modelData.disabled ? Qt.ArrowCursor : Qt.PointingHandCursor }
-        TapHandler { onTapped: root.pick(option.modelData) }
+        TapHandler {
+          // Grab the press so the release can't reopen a field beneath the menu.
+          gesturePolicy: TapHandler.ReleaseWithinBounds
+          onTapped: root.pick(option.modelData)
+        }
       }
     }
   }

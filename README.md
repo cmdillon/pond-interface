@@ -9,6 +9,7 @@ This repo features the core interface elements of Pond:
 - Unique components such as the Minimap for easily managing your Niri windows. 
 - Custom lock screen
 - Boot menu
+- [Network and DNS settings](./docs/network.md)
 - Dialogs and modals
 - Wallpapers
 

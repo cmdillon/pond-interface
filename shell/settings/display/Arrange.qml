@@ -5,10 +5,10 @@ import ".." as Settings
 import "../.." as Shell
 import "Geometry.js" as Geometry
 
-Settings.Modal {
+Settings.Page {
   id: root
   objectName: "displayArrangePanel"
-  implicitWidth: 570; title: "Arrange"; closeLabel: "Cancel arrangement and return to Display"; bodyTop: 77
+  implicitWidth: 570; title: "Arrange"; bodyTop: 77
   contentHeight: 570 + (errorText.visible ? errorText.height + 12 : 0)
   property var baselineSnapshot: []
   property var draft: []
@@ -16,8 +16,7 @@ Settings.Modal {
   property var viewport: Geometry.fit(baselineSnapshot,510,470,56,230)
   property int draggingIndex: -1
   readonly property bool stale: JSON.stringify(baselineSnapshot) !== JSON.stringify(Display.State.geometry)
-  onBackRequested: if (!Display.State.busy) Settings.State.back()
-  Keys.onEscapePressed: if (!Display.State.busy) Settings.State.back()
+  navigationEnabled: !Display.State.busy
   Connections {
     target: Display.State
     function onArrangementApplied() { if (Settings.State.page === "arrange") Settings.State.back(); }

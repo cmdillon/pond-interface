@@ -6,10 +6,10 @@ import Quickshell.Wayland
 import ".." as Settings
 import "../.." as Shell
 
-Settings.Modal {
+Settings.Page {
   id: root
   objectName: "keybindsPanel"
-  title: "Keybinds"; closeLabel: "Back to System"; bodyTop: 143
+  title: "Keybinds"; bodyTop: 143
   implicitHeight: Math.min(676, availableHeight)
   property var binds: []
   property var names: ({})
@@ -30,8 +30,8 @@ Settings.Modal {
     }
     return result;
   }
-  onBackRequested: Settings.State.back()
-  Keys.onEscapePressed: { if (search.input.text) search.input.clear(); else Settings.State.back(); }
+  backAction: () => { if (popup) dismiss(); else Settings.State.back(); }
+  Keys.onEscapePressed: { if (search.input.text) search.input.clear(); else root.backAction(); }
   Component.onCompleted: run(["load"])
 
   function modifier(name) { return ["Mod", "Ctrl", "Shift", "Alt"].includes(name); }
@@ -69,6 +69,7 @@ Settings.Modal {
     target = null;
     conflict = "";
     resetting = false;
+    capture.focus = false;
     root.forceActiveFocus();
   }
 

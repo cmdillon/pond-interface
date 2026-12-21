@@ -4,19 +4,15 @@ import "." as Appearance
 import ".." as Settings
 import "../.." as Shell
 
-Settings.Modal {
+Settings.Page {
   id: root
   objectName: "wallpaperPicker"
   title: "Wallpaper"
-  closeLabel: "Back to appearance"
-  closeButtonY: -20
   implicitWidth: 624
   implicitHeight: Math.min(616, availableHeight)
   bodyTop: Appearance.State.error ? 106 : 78
   roundedContent: true
   contentHeight: grid.height + 34
-  onBackRequested: Settings.State.back()
-  Keys.onEscapePressed: Settings.State.back()
 
   function focusTile(index) {
     const tile = tiles.itemAt(index);

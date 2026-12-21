@@ -5,14 +5,13 @@ import ".." as Settings
 import "../display" as Display
 import "../.." as Shell
 
-Settings.Modal {
+Settings.Page {
   id: root
   title: "Appearance"
   contentHeight: fields.y + fields.height + 30
-  onBackRequested: Settings.State.back()
-  Keys.onEscapePressed: Settings.State.back()
 
   property string previewTheme: ""
+  property bool brightnessExpanded: false
   readonly property var themes: [
     { key: "north", label: "North", x: 247, y: 2, turn: 0, hoverFill: Qt.alpha("#B4C7E8", 0.3),
       hoverGlyph: "#B4C7E8", activeFill: "#B4C7E8", activeGlyph: "#2F465C", labelColor: "#B4C7E8" },
@@ -81,9 +80,9 @@ Settings.Modal {
       width: parent.width; title: "Screen brightness"
       summary: Appearance.State.brightnessAvailable ? Math.round(Appearance.State.brightness * 100) + "%" : "Unavailable"
       enabled: Appearance.State.brightnessAvailable
-      expanded: enabled && Appearance.State.expandedSection === "brightness"
+      expanded: enabled && root.brightnessExpanded
       expandedHeight: 109
-      onToggled: Appearance.State.toggleSection("brightness")
+      onToggled: root.brightnessExpanded = !root.brightnessExpanded
       Shell.Slider {
         id: brightnessSlider
         objectName: "brightnessSlider"

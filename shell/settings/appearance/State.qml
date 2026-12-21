@@ -8,7 +8,6 @@ import Quickshell.Io
 
 Singleton {
   id: root
-  property string expandedSection: ""
   property string wallpaperMode: "dynamic"
   property string wallpaperPath: ""
   property string wallpaperUrl: ""
@@ -30,7 +29,7 @@ Singleton {
   onWallpapersActiveChanged: if (wallpapersActive) loadWallpapers()
 
   onActiveChanged: {
-    if (active) { expandedSection = ""; error = ""; settleDelay.restart(); }
+    if (active) { error = ""; settleDelay.restart(); }
     else settleDelay.stop();
   }
   // DDC/CI brightness reads stall the GPU's display driver for a few hundred
@@ -147,7 +146,6 @@ Singleton {
       brightness = value;
     keyboardBrightnessChanged(output, value);
   }
-  function toggleSection(section) { expandedSection = expandedSection === section ? "" : section; }
   function apply(args, script = "settings/appearance/control.py") {
     if (action.running || picker.running) return;
     error = "";
