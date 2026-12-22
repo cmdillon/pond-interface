@@ -3,12 +3,14 @@ import "." as System
 import ".." as Settings
 import "../.." as Shell
 import "../../tray" as Tray
+import "../../updates" as Updates
 
 Settings.Page {
   id: root
   objectName: "systemPanel"
   title: "System"; bodyTop: 92
   contentHeight: fields.height + 30
+  Component.onCompleted: Updates.State.refreshBackground()
   Column {
     id: fields
     x: 30; width: root.width - 60; spacing: 8
@@ -62,6 +64,13 @@ Settings.Page {
       width: parent.width; navigation: true
       title: System.Reader.present ? "Password & Fingerprints" : "Change password"
       onClicked: Settings.State.openPage(System.Reader.present ? "security" : "password")
+    }
+    Settings.Field {
+      objectName: "updatesBackground"
+      visible: Updates.State.backgroundAvailable
+      width: parent.width; toggle: true
+      title: "Download updates in the background"; checked: Updates.State.background
+      onToggled: checked => Updates.State.setBackground(checked)
     }
     Settings.Field {
       objectName: "systemTray"

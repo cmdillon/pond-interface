@@ -26,6 +26,10 @@ Singleton {
   property var historySessions: []
   property bool loadingHistory: false
 
+  // Older versions of pm have no background download timer to turn off.
+  property bool backgroundAvailable: false
+  property bool background: false
+
   property string liveStage: "Preparing update…"
   property string liveCurrent: ""
   property var liveCompleted: []
@@ -201,6 +205,32 @@ Singleton {
 
   function isCompleted(name) {
     return liveCompleted.indexOf(name) >= 0;
+  }
+
+  function refreshBackground() { backgroundQuery.running = true; }
+
+  function setBackground(enabled) {
+    if (backgroundAction.running) return;
+    background = enabled;
+    backgroundAction.command = ["sudo", "-n", "/usr/bin/systemctl"].concat(enabled
+        ? ["enable", "--now", "pond-pm-download.timer"]
+        : ["disable", "--now", "pond-pm-download.timer", "pond-pm-download.service"]);
+    backgroundAction.running = true;
+  }
+
+  Process {
+    id: backgroundQuery
+    command: ["systemctl", "is-enabled", "--quiet", "pond-pm-download.timer"]
+    running: true
+    onExited: exitCode => {
+      root.backgroundAvailable = exitCode === 0 || exitCode === 1; // 4 when not installed
+      if (!backgroundAction.running) root.background = exitCode === 0;
+    }
+  }
+
+  Process {
+    id: backgroundAction
+    onExited: root.refreshBackground()
   }
 
   Timer {
