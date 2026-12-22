@@ -41,6 +41,7 @@ Singleton {
     wallpaper: "appearance", display: "appearance", arrange: "display",
     manual: "information", updates: "information",
     mouse: "system", keybinds: "system", password: "system",
+    security: "system", fingerprints: "security", enroll: "fingerprints",
     lock: "system", keyboard: "system", time: "system", timezone: "time"
   })
   property string outputName: ""

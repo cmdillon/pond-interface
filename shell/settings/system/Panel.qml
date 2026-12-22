@@ -39,12 +39,6 @@ Settings.Page {
       onClicked: Settings.State.openPage("keybinds")
     }
     Settings.Field {
-      objectName: "systemPassword"
-      width: parent.width; navigation: true
-      title: "Change password"
-      onClicked: Settings.State.openPage("password")
-    }
-    Settings.Field {
       objectName: "systemLock"
       width: parent.width; navigation: true
       title: "Lock & sleep"; value: System.Idle.label(System.Idle.current.lock)
@@ -62,6 +56,12 @@ Settings.Page {
       title: "Time"
       value: [System.State.timezoneCity, System.DateTime.timeFormat + "-hour"].filter(Boolean).join(", ")
       onClicked: Settings.State.openPage("time")
+    }
+    Settings.Field {
+      objectName: "systemPassword"
+      width: parent.width; navigation: true
+      title: System.Reader.present ? "Password & Fingerprints" : "Change password"
+      onClicked: Settings.State.openPage(System.Reader.present ? "security" : "password")
     }
     Settings.Field {
       objectName: "systemTray"

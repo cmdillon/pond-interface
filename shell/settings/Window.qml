@@ -260,6 +260,7 @@ PanelWindow {
       information: informationPage, manual: manualPage, updates: updatesPage, system: systemPage,
       bluetooth: bluetoothPage, nearbyBluetooth: nearbyBluetoothPage, bluetoothDevice: bluetoothDevicePage,
       mouse: mousePage, zoom: zoomPage, keybinds: keybindsPage, password: passwordPage, lock: lockPage,
+      security: securityPage, fingerprints: fingerprintsPage, enroll: enrollPage,
       keyboard: keyboardPage, time: timePage, timezone: timezonePage
     })
     onXChanged: cardBlur.changed()
@@ -306,6 +307,9 @@ PanelWindow {
   Component { id: zoomPage; System.Zoom {} }
   Component { id: keybindsPage; System.Keybinds {} }
   Component { id: passwordPage; System.Password {} }
+  Component { id: securityPage; System.Security {} }
+  Component { id: fingerprintsPage; System.Fingerprints {} }
+  Component { id: enrollPage; System.Enroll {} }
   Component { id: lockPage; System.Lock {} }
   Component {
     id: keyboardPage
