@@ -19,6 +19,11 @@ Item {
   property real listTop: 64
   property real listBottomPadding: 0
   readonly property alias contentY: deviceList.contentY
+  property int selectedIndex: -1
+  function revealRow(index) {
+    if (index >= 0 && index < deviceList.count)
+      deviceList.positionViewAtIndex(index, ListView.Contain);
+  }
   implicitWidth: PanelStyle.width
   implicitHeight: viewportHeight + (message !== "" ? 44 : 0)
 
@@ -38,6 +43,7 @@ Item {
     Loader { x: 241.5; y: 19.5; width: 54; height: 28; sourceComponent: root.headerControl }
     ListView {
       id: deviceList
+      currentIndex: root.selectedIndex
       clip: true
       boundsBehavior: Flickable.StopAtBounds
       ScrollWheel { view: deviceList }

@@ -95,6 +95,8 @@ Singleton {
   readonly property int mediaRevealDuration: 180
   readonly property int sidebarStrokeWidth: 1
   readonly property string fontFamily: "Onest"
+  // Half of Onest's OS/2 sCapHeight (707/1000) to center capitals on a row centerline.
+  readonly property real fontCapCenter: 0.3535
   readonly property string titleFontFamily: "Pond Gramercy"
   readonly property string plexFontFamily: "IBM Plex Mono"
 

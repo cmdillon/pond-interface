@@ -4,28 +4,14 @@ import ".."
 
 CardStack {
   id: root
-  property bool returningToNetworks: false
   pageComponents: ({drawer: drawerComponent, join: joinComponent, add: addComponent,
-                    details: detailsComponent, status: statusComponent})
+                    status: statusComponent})
   onOpenedChanged: {
     closeDelay.stop();
     passwordErrorDelay.stop();
-    returningToNetworks = false;
     Wifi.State.panelOpen = opened;
   }
   onPagePopping: passwordErrorDelay.stop()
-  onTransitionRunningChanged: if (!transitionRunning) Qt.callLater(syncPage)
-
-  function syncPage() {
-    if (!opened || transitionRunning || !returningToNetworks)
-      return;
-    if (currentPage !== "drawer") {
-      pop(false);
-      return;
-    }
-    returningToNetworks = false;
-  }
-
   function showStatus() {
     if (currentPage !== "status")
       push("status", null);
@@ -40,26 +26,19 @@ CardStack {
   Connections {
     target: Wifi.State
     function onActionFinished(kind, success, message) {
-      if (!root.opened || kind === "toggle")
+      if (!root.opened || kind !== "connect" || root.currentPage !== "status")
         return;
-      if (success && kind !== "disconnect") {
-        closeDelay.interval = kind === "connect" ? 1500 : 420;
+      if (success) {
         closeDelay.restart();
-      } else if (success) {
-        root.returningToNetworks = true;
-        Qt.callLater(root.syncPage);
-      } else {
-        if (root.currentPage !== "status")
-          root.showStatus();
-        if (kind === "connect" && message === "Incorrect password")
-          passwordErrorDelay.restart();
+      } else if (message === "Incorrect password") {
+        passwordErrorDelay.restart();
       }
     }
   }
 
   Timer {
     id: closeDelay
-    interval: 420
+    interval: 1500
     onTriggered: root.closeAll()
   }
   Timer {
@@ -70,6 +49,5 @@ CardStack {
   Component { id: drawerComponent; Networks {} }
   Component { id: joinComponent; Join {} }
   Component { id: addComponent; AddNetwork {} }
-  Component { id: detailsComponent; Details {} }
   Component { id: statusComponent; Connection {} }
 }

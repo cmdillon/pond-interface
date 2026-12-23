@@ -18,6 +18,8 @@ Rectangle {
     editor.forceActiveFocus(Qt.OtherFocusReason);
   }
 
+  function selectAll() { editor.selectAll(); }
+
   implicitWidth: PanelStyle.fieldWidth
   implicitHeight: PanelStyle.fieldHeight
   radius: PanelStyle.rowRadius
@@ -73,7 +75,8 @@ Rectangle {
   IconButton {
     id: eyeButton
     visible: root.password
-    x: root.width - 36; y: 8; width: 28; height: 28
+    anchors.verticalCenter: parent.verticalCenter
+    x: root.width - 36; width: 28; height: 28
     z: 2
     iconWidth: 20; iconHeight: 20
     iconSourceSize: Qt.size(20, 20)

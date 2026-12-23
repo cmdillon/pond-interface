@@ -18,7 +18,9 @@ Rectangle {
   color: pointer.containsMouse ? PanelStyle.drawerHover : PanelStyle.drawerFill
   opacity: interactive ? 1 : 0.4
   Text {
-    anchors.centerIn: parent
+    anchors.horizontalCenter: parent.horizontalCenter
+    anchors.baseline: parent.verticalCenter
+    anchors.baselineOffset: font.pixelSize * Theme.fontCapCenter
     text: root.text
     color: Theme.colors.text
     opacity: root.textOpacity

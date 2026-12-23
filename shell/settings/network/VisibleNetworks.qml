@@ -109,30 +109,39 @@ Column {
         }
       }
       Wifi.SignalIcon {
-        x: 18; anchors.verticalCenter: parent.verticalCenter
+        x: 18
+        anchors.verticalCenter: parent.verticalCenter
+        anchors.alignWhenCentered: false
         bars: row.network?.bars || 1
       }
       Text {
-        x: 50; width: status.x - x - 12
-        anchors.verticalCenter: parent.verticalCenter
+        x: 50; width: (note.visible ? note.x : lockIcon.visible ? lockIcon.x : parent.width - 20) - x - 12
+        anchors.baseline: parent.verticalCenter
+        anchors.baselineOffset: font.pixelSize * Shell.Theme.fontCapCenter
         text: row.ssid; textFormat: Text.PlainText; elide: Text.ElideRight
         color: Shell.Theme.colors.text; opacity: 0.9
         font.family: Shell.Theme.fontFamily; font.pixelSize: 15
       }
-      Row {
-        id: status
-        spacing: 10
+      Settings.Note {
+        id: note
+        width: implicitWidth; visible: !!row.profileId
+        anchors.right: lockIcon.visible ? lockIcon.left : parent.right
+        anchors.rightMargin: lockIcon.visible ? 10 : 20
+        anchors.baseline: parent.verticalCenter
+        anchors.baselineOffset: font.pixelSize * Shell.Theme.fontCapCenter
+        text: root.connectingId === row.profileId ? "Connecting…" : "Saved"
+      }
+      Image {
+        id: lockIcon
+        visible: !!row.network?.locked
         anchors.right: parent.right; anchors.rightMargin: 20
         anchors.verticalCenter: parent.verticalCenter
-        Settings.Note {
-          width: implicitWidth; visible: !!row.profileId
-          text: root.connectingId === row.profileId ? "Connecting…" : "Saved"
-        }
-        Image {
-          visible: !!row.network?.locked
-          width: 16; height: 16
-          source: Qt.resolvedUrl("../../assets/wifi/lock.svg")
-        }
+        anchors.alignWhenCentered: false
+        width: 16; height: 16
+        source: Qt.resolvedUrl("../../assets/wifi/lock.svg")
+        sourceSize: Qt.size(32, 32)
+        smooth: true
+        antialiasing: true
       }
       HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
       TapHandler { onTapped: row.join() }
