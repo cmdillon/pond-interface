@@ -251,6 +251,74 @@ hl.window_rule({
     suppress_event = "maximize",
 })
 
+-- Trim newly opened floating windows whose saved size exceeds the current
+-- monitor (e.g. after a scale change or unplugging a larger display) to an
+-- 80% floating cap instead of filling the whole monitor or spilling off-screen.
+local function clampOpenedWindow(win)
+    if not win or not win.mapped or not win.floating or win.pinned then return end
+    if win.fullscreen and win.fullscreen ~= 0 then return end
+    local sz, at, mon = win.size, win.at, win.monitor
+    if not sz or not at or not mon or sz.x <= 0 or sz.y <= 0 then return end
+
+    local scale = (mon.scale and mon.scale > 0) and mon.scale or 1
+    local rotated = (mon.transform or 0) % 2 == 1
+    local monW = math.floor((rotated and mon.height or mon.width) / scale + 0.5)
+    local monH = math.floor((rotated and mon.width or mon.height) / scale + 0.5)
+
+    local r = mon.reserved or {}
+    local g = hl.get_config("general.gaps_out")
+    local gL = type(g) == "table" and (g.left or 0) or (tonumber(g) or 0)
+    local gR = type(g) == "table" and (g.right or 0) or (tonumber(g) or 0)
+    local gT = type(g) == "table" and (g.top or 0) or (tonumber(g) or 0)
+    local gB = type(g) == "table" and (g.bottom or 0) or (tonumber(g) or 0)
+
+    local workX = (mon.x or 0) + (r.left or 0)
+    local workY = (mon.y or 0) + (r.top or 0)
+    local workW = monW - (r.left or 0) - (r.right or 0)
+    local workH = monH - (r.top or 0) - (r.bottom or 0)
+    local maxW = math.max(100, workW - gL - gR)
+    local maxH = math.max(100, workH - gT - gB)
+
+    local oversized = sz.x > maxW or sz.y > maxH
+    local offscreen = at.x < workX or at.y < workY
+        or at.x + sz.x > workX + workW or at.y + sz.y > workY + workH
+    if not oversized and not offscreen then return end
+
+    local newW, newH, newX, newY = sz.x, sz.y, at.x, at.y
+    if oversized then
+        local capW = math.min(maxW, math.max(100, math.floor(workW * 0.80)))
+        local capH = math.min(maxH, math.max(100, math.floor(workH * 0.80)))
+        newW = math.min(sz.x, capW)
+        newH = math.min(sz.y, capH)
+        newX = math.floor(workX + (workW - newW) / 2)
+        newY = math.floor(workY + (workH - newH) / 2)
+    else
+        local minX, maxX = workX + gL, workX + workW - gR - newW
+        local minY, maxY = workY + gT, workY + workH - gB - newH
+        newX = math.max(minX, math.min(at.x, maxX))
+        newY = math.max(minY, math.min(at.y, maxY))
+    end
+
+    local raw = tostring(win.address or "")
+    if raw == "" then return end
+    local sel = "address:" .. (raw:sub(1, 2) == "0x" and raw or ("0x" .. raw))
+    if newW ~= sz.x or newH ~= sz.y then
+        hl.dispatch(hl.dsp.window.resize({ x = newW, y = newH, relative = false, window = sel }))
+    end
+    if newX ~= at.x or newY ~= at.y then
+        hl.dispatch(hl.dsp.window.move({ x = newX, y = newY, relative = false, window = sel }))
+    end
+end
+
+hl.on("window.open", function(win)
+    clampOpenedWindow(win)
+    local raw = win and tostring(win.address or "") or ""
+    if raw == "" then return end
+    local sel = "address:" .. (raw:sub(1, 2) == "0x" and raw or ("0x" .. raw))
+    -- Re-check once after apps like Electron/Chromium apply saved bounds post-map.
+    hl.timer(function() clampOpenedWindow(hl.get_window(sel)) end, { timeout = 150, type = "oneshot" })
+end)
+
 hl.window_rule({
     name = "pond-fix-xwayland-drags",
     match = {
