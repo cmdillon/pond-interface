@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import Quickshell.Io
 import "." as Wifi
 import ".."
 
@@ -18,7 +19,23 @@ DeviceList {
   listTop: headings.y + headings.height
   listBottomPadding: 8
   viewportHeight: listTop + (Wifi.State.enabled ? 5 * PanelStyle.rowHeight : 0) + 10
-  emptyText: Wifi.State.enabled ? "No Wi-Fi networks found." : ""
+  emptyText: !Wifi.State.enabled ? "" : scan.running ? "Scanning…" : "No Wi-Fi networks found."
+
+  function refresh() {
+    if (!Wifi.State.panelOpen || !Wifi.State.enabled || !Wifi.State.device
+        || Wifi.State.busy || scan.running)
+      return;
+    scan.running = true;
+  }
+
+  Component.onCompleted: Qt.callLater(refresh)
+
+  Process {
+    id: scan
+    command: ["nmcli", "--wait", "12", "--get-values", "IN-USE", "device", "wifi",
+              "list", "ifname", Wifi.State.device, "--rescan", "yes"]
+    stdout: StdioCollector {}
+  }
 
   function reset() {
     editing = "";
@@ -54,13 +71,30 @@ DeviceList {
 
   Connections {
     target: Wifi.State
-    function onEnabledChanged() { root.reset(); }
+    function onPanelOpenChanged() {
+      if (Wifi.State.panelOpen) root.refresh();
+      else scan.running = false;
+    }
+    function onEnabledChanged() {
+      root.reset();
+      if (Wifi.State.enabled) root.refresh();
+      else scan.running = false;
+    }
+    function onDeviceChanged() { root.refresh(); }
+    function onBusyChanged() {
+      if (Wifi.State.busy) scan.running = false;
+    }
     function onConnectedSsidChanged() {
       if (root.editing && Wifi.State.connectedSsid === root.editing) root.reset();
     }
     function onActionFinished(kind, success, message) {
       if (!root.interactive) return;
-      if (kind === "wired" || kind === "toggle") {
+      if (kind === "toggle") {
+        root.message = success ? "" : message;
+        if (success && Wifi.State.enabled) root.refresh();
+        return;
+      }
+      if (kind === "wired") {
         root.message = success ? "" : message;
         return;
       }
@@ -126,6 +160,7 @@ DeviceList {
     NetworkHeading {
       id: wifiHeading
       label: "Wi-Fi"; page: "wifi"; icon: "signal-3"
+      busy: scan.running && Wifi.State.enabled && !Wifi.State.busy
       Rectangle {
         visible: wired.count > 0
         width: parent.width; height: 1; color: PanelStyle.outline

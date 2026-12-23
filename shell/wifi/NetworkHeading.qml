@@ -7,6 +7,7 @@ Item {
   required property string label
   required property string page
   required property string icon
+  property bool busy: false
   readonly property bool hasSettings: !!Settings.State.networkExtension
   // Multiples of 4 land on whole pixels at 125% scaling, so the text and
   // icons round the same way in every heading.
@@ -25,12 +26,18 @@ Item {
     antialiasing: true
   }
   Text {
+    id: title
     x: 28
     anchors.baseline: parent.verticalCenter
     anchors.baselineOffset: font.pixelSize * Theme.fontCapCenter
     text: heading.label
     font.family: Theme.fontFamily; font.pixelSize: 16; font.weight: Font.DemiBold
     color: Theme.colors.text
+  }
+  Settings.ScanSpinner {
+    x: title.x + title.implicitWidth + 8
+    visible: heading.busy
+    Accessible.name: "Scanning for " + heading.label + " networks"
   }
   IconButton {
     anchors.verticalCenter: parent.verticalCenter
