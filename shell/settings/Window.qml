@@ -23,7 +23,7 @@ PanelWindow {
   property bool presented: false
   property int revealStep: -1
   property var revealRanks: []
-  readonly property int cardCount: primaryButtons.length + Settings.State.sessionButtons.length
+  readonly property int cardCount: primaryButtons.length + 1 + Settings.State.powerActions.length
 
   readonly property bool targetOpen: Settings.State.opened
       && Settings.State.outputName === (menuScreen ? menuScreen.name : "")
@@ -71,7 +71,7 @@ PanelWindow {
   }
   Region {
     id: cardBlur
-    regions: Array.from(composition.children).concat(profileSelector, tray, modal)
+    regions: Array.from(composition.children).concat(profileSelector, tray, modal, sessionMenu)
         .filter(Boolean).map(item => item.blurRegion).filter(Boolean)
   }
 
@@ -103,7 +103,10 @@ PanelWindow {
     else
       beginClose();
   }
-  onCardsOpenChanged: if (cardsOpen) beginOpen()
+  onCardsOpenChanged: {
+    if (cardsOpen) beginOpen();
+    else sessionMenu.opened = false;
+  }
   Connections {
     target: Polkit.State
     function onActiveChanged() {
@@ -184,8 +187,26 @@ PanelWindow {
       }
     }
 
+    SessionButton {
+      id: userButton
+      objectName: "userSessionButton"
+      x: 548
+      iconSource: Qt.resolvedUrl("../assets/settings/user.svg")
+      hoverColor: "#FFE51D"; hoverControlColor: "#632B0F"
+      label: "Lock / Log out"; labelWidth: 220
+      accessibleName: "Lock or log out"
+      hasMenu: true
+      expanded: sessionMenu.opened
+      opensLeft: sessionMenu.opensLeft
+      revealed: root.cardsOpen && root.revealStep >= root.revealRanks[4]
+      onClicked: sessionMenu.open(activeFocus)
+      Keys.onRightPressed: if (!opensLeft) sessionMenu.open(true)
+      Keys.onLeftPressed: if (opensLeft) sessionMenu.open(true)
+      Keys.onEscapePressed: Settings.State.close()
+    }
+
     Repeater {
-      model: Settings.State.sessionButtons
+      model: Settings.State.powerActions
 
       delegate: SessionButton {
         required property var modelData
@@ -246,6 +267,19 @@ PanelWindow {
     opacity: root.cardsOpen ? 1 : 0
     Behavior on opacity {
       NumberAnimation { duration: Settings.Style.closeDuration; easing.type: Easing.OutCubic }
+    }
+  }
+
+  SessionMenu {
+    id: sessionMenu
+    z: 4
+    anchors.fill: parent
+    buttonX: composition.x + userButton.x
+    buttonY: composition.y + userButton.y
+    onRequested: action => Settings.State.requestSessionAction(action)
+    onDismissed: keyboard => {
+      if (keyboard) userButton.forceActiveFocus();
+      else keyboardTarget.forceActiveFocus();
     }
   }
 
@@ -331,6 +365,7 @@ PanelWindow {
   Component { id: manualPage; Manual.Panel {} }
   Component { id: updatesPage; Updates.Panel {} }
   Item {
+    id: keyboardTarget
     focus: root.cardsOpen
     Keys.onEscapePressed: Settings.State.close()
   }

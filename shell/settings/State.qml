@@ -48,14 +48,16 @@ Singleton {
   signal opening
   property string pendingSessionAction: ""
 
-  readonly property var sessionButtons: [
-    {
-      slot: 4, y: 0, action: "lock", name: "Lock screen",
-      source: Qt.resolvedUrl("../assets/lock.svg"),
-      iconWidth: 32, iconHeight: 32,
-      hover: "#FFE51D", control: "#632B0F", labelWidth: 170,
-      dot: false
-    },
+  readonly property var lockAction: ({
+    action: "lock", name: "Lock screen", source: Qt.resolvedUrl("../assets/lock.svg")
+  })
+  readonly property var userActions: [
+    lockAction,
+    {action: "logout", name: "Log out", source: Qt.resolvedUrl("../assets/settings/logout.svg")}
+  ]
+  // The sidebar Power panel keeps its direct Lock screen action.
+  readonly property var sessionButtons: [lockAction].concat(powerActions)
+  readonly property var powerActions: [
     {
       slot: 5, y: 137, action: "suspend", name: "Sleep",
       source: Qt.resolvedUrl("../assets/settings/sleep.svg"),
@@ -135,7 +137,7 @@ Singleton {
   }
 
   function requestSessionAction(action) {
-    if (!sessionButtons.some(button => button.action === action))
+    if (!userActions.concat(powerActions).some(button => button.action === action))
       return;
     pendingSessionAction = action;
     opened = false;

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Run session actions, using Pond's confirmed session lock before suspend."""
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -7,6 +8,15 @@ import time
 
 
 def run(action):
+    if action == 'logout':
+        # The Settings dialog already confirmed the current compositor session.
+        if os.environ.get('HYPRLAND_INSTANCE_SIGNATURE'):
+            subprocess.run(['hyprctl', 'dispatch', 'hl.dsp.exit()'], check=True)
+        elif os.environ.get('NIRI_SOCKET'):
+            subprocess.run(['niri', 'msg', 'action', 'quit', '--skip-confirmation'], check=True)
+        else:
+            raise RuntimeError('No supported compositor session to log out of')
+        return
     if action in ('reboot', 'shutdown'):
         subprocess.run(['systemctl', 'reboot' if action == 'reboot' else 'poweroff'], check=True)
         return

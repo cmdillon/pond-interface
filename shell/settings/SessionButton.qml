@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Effects
 import Quickshell
 import "." as Settings
 import ".." as Shell
@@ -20,13 +21,26 @@ Item {
   property string accessibleName: label
   property bool labelShown: false
   property bool highlighted: false
+  property bool hasMenu: false
+  property bool expanded: false
+  property bool opensLeft: false
   signal clicked
 
-  readonly property bool hovered: pointer.containsMouse || highlighted
+  readonly property bool hovered: pointer.containsMouse || highlighted || activeFocus || expanded
   readonly property Region blurRegion: Region {
     item: root.revealed && root.opacity > Shell.PanelStyle.blurRevealOpacity ? root : null
     radius: Settings.Style.radius
   }
+
+  activeFocusOnTab: hasMenu && revealed
+  Accessible.role: hasMenu ? Accessible.ButtonMenu : Accessible.Button
+  Accessible.expandable: hasMenu
+  Accessible.expanded: expanded
+  Accessible.name: accessibleName
+  Accessible.onPressAction: if (enabled && revealed && !expanded) clicked()
+  Keys.onReturnPressed: event => { if (!event.isAutoRepeat) clicked(); }
+  Keys.onEnterPressed: event => { if (!event.isAutoRepeat) clicked(); }
+  Keys.onSpacePressed: event => { if (!event.isAutoRepeat) clicked(); }
 
   implicitWidth: Settings.Style.sessionSize
   implicitHeight: Settings.Style.sessionSize
@@ -122,6 +136,19 @@ Item {
       }
     }
 
+    Image {
+      visible: root.hasMenu
+      x: root.opensLeft ? 5 : parent.width - width - 5
+      anchors.verticalCenter: parent.verticalCenter
+      width: 16; height: 16; sourceSize: Qt.size(32, 32)
+      source: Qt.resolvedUrl("../assets/appearance/chevron.svg")
+      rotation: root.expanded !== root.opensLeft ? 90 : -90
+      opacity: 0.85
+      layer.enabled: root.hasMenu && root.hovered && GraphicsInfo.api !== GraphicsInfo.Software
+      layer.effect: MultiEffect { colorization: 1; colorizationColor: root.hoverControlColor }
+      Behavior on rotation { NumberAnimation { duration: Settings.Style.closeDuration; easing.type: Easing.OutCubic } }
+    }
+
     Rectangle {
       x: 110
       y: 11
@@ -134,13 +161,20 @@ Item {
   }
 
   Text {
-    x: Settings.Style.sessionSize + 16
+    x: root.opensLeft ? -width - 24 : Settings.Style.sessionSize + 16
+    horizontalAlignment: root.opensLeft ? Text.AlignRight : Text.AlignLeft
     y: (Settings.Style.sessionSize - height) / 2
     width: root.labelWidth
     height: 36
     text: root.label
     color: root.hoverColor
-    opacity: root.labelShown && root.revealed ? 0.7 : 0
+    opacity: root.labelShown && root.revealed && !root.expanded ? (root.opensLeft ? 1 : 0.7) : 0
+    Rectangle {
+      visible: root.opensLeft
+      z: -1
+      anchors.fill: parent; anchors.margins: -12
+      color: Shell.PanelStyle.menuSurface; radius: Settings.Style.radius
+    }
     font.family: Shell.Theme.titleFontFamily
     font.weight: Font.Normal
     font.pixelSize: 32
