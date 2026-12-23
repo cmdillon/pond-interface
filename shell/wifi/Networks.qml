@@ -18,6 +18,7 @@ DeviceList {
   listTop: headings.y + headings.height
   listBottomPadding: 8
   viewportHeight: listTop + (Wifi.State.enabled ? 5 * PanelStyle.rowHeight : 0) + 10
+  emptyText: Wifi.State.enabled ? "No Wi-Fi networks found." : ""
 
   function reset() {
     editing = "";
@@ -156,7 +157,7 @@ DeviceList {
     onEdited: root.error = ""
     onReveal: root.revealRow(index)
   } }
-  footer: Wifi.State.enabled ? addNetwork : null
+  footer: Wifi.State.enabled && !wifiHeading.hasSettings ? addNetwork : null
   Component { id: addNetwork; Item {
     id: addNetworkRow
     width: PanelStyle.rowWidth
@@ -187,7 +188,7 @@ DeviceList {
       anchors.baseline: parent.verticalCenter
       anchors.baselineOffset: font.pixelSize * Theme.fontCapCenter
       opacity: 0.5
-      text: "Add a network"
+      text: "Join other network"
       color: Theme.colors.text
       font.family: Theme.fontFamily
       font.weight: Font.Medium
