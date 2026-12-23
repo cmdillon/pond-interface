@@ -12,6 +12,7 @@ import "settings/appearance" as Appearance
 import "settings/system" as System
 import "notifications" as Notifications
 import "polkit" as Polkit
+import "tray" as Tray
 import "updates" as Updates
 import "zones" as Zones
 import "overview" as Overview
@@ -30,7 +31,9 @@ ShellRoot {
       pinned: sidebarPinned,
       expanded: expanded,
       edgeReveal: sidebarEdgeReveal,
-      showBluetooth: Bluetooth.State.showInSidebar
+      showBluetooth: Bluetooth.State.showInSidebar,
+      showTray: Tray.State.showInSidebar,
+      hiddenTray: Tray.State.hidden
     }, null, 2) + "\n");
   }
 
@@ -46,6 +49,7 @@ ShellRoot {
       if (typeof parsed.edgeReveal === "boolean")
         root.sidebarEdgeReveal = parsed.edgeReveal;
       Bluetooth.State.showInSidebar = parsed.showBluetooth === true;
+      Tray.State.load(parsed);
     } catch (e) {
       console.warn("pond sidebar: invalid sidebar.json:", e);
     }
@@ -57,6 +61,11 @@ ShellRoot {
       Bluetooth.State.showInSidebar = visible;
       root.saveSidebarConfig();
     }
+  }
+
+  Connections {
+    target: Tray.State
+    function onSaveRequested() { root.saveSidebarConfig(); }
   }
 
   function setSidebarPinned(pinned) {

@@ -2,6 +2,7 @@ import QtQuick
 import "." as System
 import ".." as Settings
 import "../.." as Shell
+import "../../tray" as Tray
 
 Settings.Page {
   id: root
@@ -61,6 +62,19 @@ Settings.Page {
       title: "Time"
       value: [System.State.timezoneCity, System.DateTime.timeFormat + "-hour"].filter(Boolean).join(", ")
       onClicked: Settings.State.openPage("time")
+    }
+    Settings.Field {
+      objectName: "systemTray"
+      width: parent.width; toggle: true
+      title: "Show tray in sidebar"; checked: Tray.State.showInSidebar
+      onToggled: checked => Tray.State.setShown(checked)
+    }
+    Settings.Field {
+      objectName: "systemHiddenTray"
+      visible: Tray.State.showInSidebar && Tray.State.hidden.length > 0
+      width: parent.width; Accessible.role: Accessible.Button
+      title: "Show hidden tray icons"; value: Tray.State.hidden.length
+      onClicked: Tray.State.showAll()
     }
     Text {
       width: parent.width; visible: !!System.State.error

@@ -13,6 +13,7 @@ import "monitor" as Monitor
 import "minimap" as Minimap
 import "notifications" as Notifications
 import "installs" as Installs
+import "tray" as Tray
 import Pond.Screenshot as Screenshot
 
 PanelWindow {
@@ -73,7 +74,8 @@ PanelWindow {
   readonly property bool panelOpen: activePanel !== null
   readonly property var activePanel: Object.values(panels).find(panel => panel.opened) ?? null
   property string pendingPanel: ""
-  readonly property var panels: ({power: powerPanel, wifi: wifiPanel, awake: awakePanel, audio: audioPanel, bluetooth: bluetoothPanel, monitor: monitorPanel})
+  readonly property var panels: ({power: powerPanel, wifi: wifiPanel, awake: awakePanel, audio: audioPanel, bluetooth: bluetoothPanel, monitor: monitorPanel,
+    tray: trayPanel, trayMenu: trayMenu})
 
   function dismissPanels() {
     panelSwitchDelay.stop();
@@ -95,6 +97,20 @@ PanelWindow {
       pendingPanel = name;
       panelSwitchDelay.restart();
     } else panel.open();
+  }
+
+  function useTrayItem(item, button) {
+    if (button === Qt.RightButton || (button === Qt.LeftButton && item.onlyMenu)) {
+      const wasOpen = trayMenu.opened && trayMenu.item === item;
+      dismissPanels();
+      if (wasOpen) return;
+      trayMenu.requestedItem = item;
+      togglePanel("trayMenu");
+      return;
+    }
+    dismissPanels();
+    if (button === Qt.MiddleButton) item.secondaryActivate();
+    else item.activate();
   }
 
   function requestPower(command) {
@@ -174,9 +190,9 @@ PanelWindow {
   onHeightChanged: cardBlur.changed()
   Region {
     id: cardBlur
-    regions: [timeCard.blurRegion, workspaceMap.blurRegion, workspacesCard.blurRegion, monitorCard.blurRegion, mediaCard.blurRegion,
+    regions: [timeCard.blurRegion, workspaceMap.blurRegion, workspacesCard.blurRegion, trayCard.blurRegion, monitorCard.blurRegion, mediaCard.blurRegion,
       notificationCard.blurRegion, installsCard.blurRegion, controls.blurRegion,
-      powerPanel.blurRegion, wifiPanel.blurRegion, awakePanel.blurRegion, audioPanel.blurRegion, bluetoothPanel.blurRegion, monitorPanel.blurRegion]
+      powerPanel.blurRegion, wifiPanel.blurRegion, awakePanel.blurRegion, audioPanel.blurRegion, bluetoothPanel.blurRegion, monitorPanel.blurRegion, trayPanel.blurRegion]
   }
   // Resizing the layer animates the entire sidebar in Hyprland. Reserve the
   // panel space up front and only extend the input mask when a panel opens.
@@ -248,12 +264,24 @@ PanelWindow {
           bottomStack.y - Theme.sidebarCardGap - mainStack.y
           - timeCard.height - mediaCard.height - notificationCard.height - installsCard.height
           - (workspaceMap.visible ? workspaceMap.height + Theme.sidebarCardGap : 0)
+          - (trayCard.visible ? trayCard.height + Theme.sidebarCardGap : 0)
           - (keyboardFeedback.visible ? keyboardFeedback.height + Theme.sidebarCardGap : 0)
           - Theme.sidebarCardGap * (2 + (mediaCard.visible ? 1 : 0) + (installsCard.visible ? 1 : 0))
       maximumHeight: Math.max(64, available - monitorCard.height - Theme.sidebarCardGap)
       onFocusRequested: workspaceId => NiriMsg.focusWorkspace(workspaceId)
       onWindowRequested: windowId => NiriMsg.focusWindow(windowId)
       onAddRequested: workspaceId => NiriMsg.openLauncher(workspaceId)
+    }
+
+    Tray.SidebarCard {
+      id: trayCard
+      width: root.cardWidth
+      expandedWidth: controls.expandedWidth
+      collapseProgress: root.collapseProgress
+      listOpened: trayPanel.opened
+      menuItem: trayMenu.opened ? trayMenu.item : null
+      onUsed: (item, button) => root.useTrayItem(item, button)
+      onListRequested: root.togglePanel("tray")
     }
 
     Monitor.SidebarCard {
@@ -313,6 +341,25 @@ PanelWindow {
         Math.min(root.height - height - Theme.sidebarOuterMargin,
                  mainStack.y + monitorCard.y + (monitorCard.height - height) / 2)))
     z: 80
+  }
+
+  Tray.Panel {
+    id: trayPanel
+    x: root.panelX
+    // Line the list up with its card; the close button sits above it.
+    y: Math.round(Math.max(Theme.sidebarOuterMargin,
+        Math.min(root.height - height - Theme.sidebarOuterMargin, mainStack.y + trayCard.y - 22)))
+    z: 80
+    onUsed: (item, button) => root.useTrayItem(item, button)
+  }
+
+  Tray.Menu {
+    id: trayMenu
+    x: root.panelX
+    y: Math.round(Math.max(Theme.sidebarOuterMargin,
+        Math.min(root.height - height - Theme.sidebarOuterMargin, mainStack.y + trayCard.y)))
+    z: 80
+    maximumHeight: root.height - 2 * Theme.sidebarOuterMargin
   }
 
   PowerPanel {

@@ -8,12 +8,13 @@ FocusScope {
   property real maximumHeight: 256
   property string currentValue
   property bool actionMenu: false
+  property var shadows: Shell.PanelStyle.controlShadows
   signal selected(string value)
   signal dismissed
   function pick(option) { if (!option.disabled) selected(String(option.value)); }
   width: 276
   height: Math.min(maximumHeight, options.reduce((total, option) => total + (option.separator ? 9 : 40), 16))
-  Shell.Shadow { anchors.fill: parent; cornerRadius: 16; shadows: Shell.PanelStyle.controlShadows }
+  Shell.Shadow { anchors.fill: parent; cornerRadius: 16; shadows: root.shadows }
   Rectangle {
     anchors.fill: parent; color: "#1d1d1d"; radius: 16
     border.width: 0.5; border.color: "#3d3d3d"
