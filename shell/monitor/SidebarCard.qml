@@ -106,20 +106,25 @@ Shell.Card {
   Row {
     x: 11
     y: 41 + root.count * 32
-    visible: !root.compact && root.footer
+    visible: !root.compact && !root.narrow && root.stats.ssd != null
     spacing: 3
-    HardwareIcon { kind: 3; visible: root.stats.ssd != null; scale: 0.82 }
+    HardwareIcon { kind: 3; scale: 0.82 }
     Label {
-      visible: root.stats.ssd != null
       height: 18
       text: Math.round(root.stats.ssd ?? 0) + "°C"
       numeric: true
       opacity: 0.8
       font.pixelSize: 10
     }
-    HardwareIcon { kind: 1; visible: root.hasVram; scale: 0.82 }
+  }
+  Row {
+    anchors.right: parent.right
+    anchors.rightMargin: 12
+    y: 41 + root.count * 32
+    visible: !root.compact && !root.narrow && root.hasVram
+    spacing: 3
+    HardwareIcon { kind: 1; scale: 0.82 }
     Label {
-      visible: root.hasVram
       height: 18
       text: ((root.dedicated?.vram ?? 0) / 1024).toFixed(1) + "/" + Math.round((root.dedicated?.vramTotal ?? 0) / 1024) + "G"
       numeric: true
