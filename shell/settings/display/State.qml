@@ -58,6 +58,7 @@ Singleton {
     onExited: {
       if (arranging && succeeded) root.arrangementApplied();
       root.refresh();
+      Shell.NiriMsg.refresh();
     }
   }
   Timer { interval: 1500; running: root.active; repeat: true; onTriggered: root.refresh() }

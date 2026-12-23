@@ -33,6 +33,10 @@ Singleton {
   // Additive Hyprland state consumed by shell/zones/.
   property var monitors: ({})
   property var activeWindow: null
+  readonly property string screenGeometryKey: Quickshell.screens
+      .map(s => s.name + ":" + s.width + "x" + s.height + "@" + s.devicePixelRatio)
+      .join(";")
+  onScreenGeometryKeyChanged: if (_hasSnapshot) refresh()
 
   property var _addrToId: ({})
   property var _idToAddr: ({})
@@ -549,6 +553,8 @@ Singleton {
         output: String(c.monitor !== undefined ? _monitorNameForId(monList, c.monitor) : ""),
         isFocused: isFocused,
         isFloating: !!c.floating,
+        isFullscreen: Boolean(c.fullscreen),
+        isPinned: !!c.pinned,
         x: Number(at[0] || 0),
         y: Number(at[1] || 0),
         width: Number(sz[0] || 0),

@@ -4,6 +4,7 @@ import QtCore
 import Quickshell
 import Quickshell.Io
 import ".." as Shell
+import "Refit.js" as Refit
 
 // Tiling Shell-style overlapping zone manager for Hyprland.
 // Supports visual layout switching, live interactive layout editing,
@@ -242,33 +243,7 @@ Singleton {
   }
 
   function pixelRectForNormalized(area, rect) {
-    const g = root.gap;
-    const innerX = area.x + g;
-    const innerY = area.y + g;
-    const innerW = Math.max(100, area.width - g * 2);
-    const innerH = Math.max(100, area.height - g * 2);
-
-    const x1 = rect.x;
-    const y1 = rect.y;
-    const x2 = Math.min(1, rect.x + rect.w);
-    const y2 = Math.min(1, rect.y + rect.h);
-
-    const leftPad = x1 > 0.001 ? Math.floor(g / 2) : 0;
-    const topPad = y1 > 0.001 ? Math.floor(g / 2) : 0;
-    const rightPad = x2 < 0.999 ? Math.ceil(g / 2) : 0;
-    const bottomPad = y2 < 0.999 ? Math.ceil(g / 2) : 0;
-
-    const px = Math.round(innerX + x1 * innerW) + leftPad;
-    const py = Math.round(innerY + y1 * innerH) + topPad;
-    const pr = Math.round(innerX + x2 * innerW) - rightPad;
-    const pb = Math.round(innerY + y2 * innerH) - bottomPad;
-
-    return {
-      x: px,
-      y: py,
-      width: Math.max(100, pr - px),
-      height: Math.max(100, pb - py)
-    };
+    return Refit.pixelRect(area, rect, root.gap);
   }
 
   // Count how many windows on the monitor's active workspace currently overlap/occupy this zone rect.
@@ -307,6 +282,83 @@ Singleton {
     return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
   }
 
+  property var _snappedWindows: ({})
+  property var _lastWorkAreas: ({})
+
+  Component.onCompleted: {
+    const mons = Shell.NiriMsg.monitors || {};
+    for (const name in mons) {
+      const m = mons[name];
+      if (m && m.width > 0 && m.height > 0)
+        _lastWorkAreas[name] = workArea(name, null);
+    }
+  }
+
+  function _normalizeAddr(raw) {
+    const s = String(raw || "").trim();
+    if (!s || s === "0x0") return "";
+    return s.startsWith("0x") ? s : ("0x" + s);
+  }
+
+  function _recordSnap(addr, outputName, normRect, localRect) {
+    const key = _normalizeAddr(addr);
+    if (!key) return;
+    _snappedWindows[key] = {
+      output: outputName,
+      norm: { x: normRect.x, y: normRect.y, w: normRect.w, h: normRect.h },
+      rect: { x: localRect.x, y: localRect.y, width: localRect.width, height: localRect.height }
+    };
+  }
+
+  function _handleMonitorChanges() {
+    const mons = Shell.NiriMsg.monitors;
+    if (!mons) return;
+    const liveWins = Object.values(Shell.NiriMsg._windows || {});
+    const liveAddrs = {};
+    for (const w of liveWins)
+      if (w && w.address) liveAddrs[w.address] = true;
+    for (const addr in _snappedWindows)
+      if (!liveAddrs[addr]) delete _snappedWindows[addr];
+
+    for (const name in _lastWorkAreas)
+      if (!mons[name]) delete _lastWorkAreas[name];
+
+    const allMoves = [];
+    for (const name in mons) {
+      const m = mons[name];
+      if (!m || !(m.width > 0) || !(m.height > 0)) continue;
+      const cur = workArea(name, null);
+      const prev = _lastWorkAreas[name];
+      _lastWorkAreas[name] = cur;
+      if (!prev) continue;
+      if (prev.width === cur.width && prev.height === cur.height
+          && prev.x === cur.x && prev.y === cur.y)
+        continue;
+
+      const onMonitor = liveWins.filter(w => w && w.output === name);
+      const layout = layoutFor(name);
+      const plan = Refit.planRefit(
+          name, onMonitor, prev, cur, _snappedWindows, layout ? layout.zones : [], root.gap);
+      for (const addr of plan.trackedRemovals)
+        delete _snappedWindows[addr];
+      for (const addr in plan.trackedUpdates)
+        _snappedWindows[addr] = plan.trackedUpdates[addr];
+      for (const mv of plan.moves)
+        allMoves.push(mv);
+    }
+
+    if (!allMoves.length) return;
+    const lua = allMoves.map(mv => {
+      const sel = JSON.stringify("address:" + mv.address);
+      return "do local w = hl.get_window(" + sel + "); "
+          + "if w and w.mapped and w.floating and not w.pinned and not (w.fullscreen and w.fullscreen ~= 0) then "
+          + "hl.dispatch(hl.dsp.window.resize({ x = " + mv.width + ", y = " + mv.height + ", relative = false, window = " + sel + " })); "
+          + "hl.dispatch(hl.dsp.window.move({ x = " + mv.x + ", y = " + mv.y + ", relative = false, window = " + sel + " })); "
+          + "end end";
+    }).join("; ");
+    Shell.NiriMsg.evalHypr(lua, () => Shell.NiriMsg.refresh());
+  }
+
   function snapToNormalized(outputName, normRect, windowAddress, screenFallback, destination) {
     if (!normRect) return;
     const out = outputName || activeOutputName();
@@ -317,7 +369,10 @@ Singleton {
     const w = Math.round(localRect.width);
     const h = Math.round(localRect.height);
 
-    const addrLiteral = JSON.stringify(String(windowAddress || targetWindowAddress || Shell.NiriMsg.activeWindow?.address || ""));
+    const resolvedAddr = _normalizeAddr(windowAddress || targetWindowAddress || Shell.NiriMsg.activeWindow?.address || "");
+    if (resolvedAddr)
+      _recordSnap(resolvedAddr, out, normRect, localRect);
+    const addrLiteral = JSON.stringify(resolvedAddr);
     const lua =
       "local addr = " + addrLiteral + "; "
       + "local w = (addr ~= \"\") and hl.get_window(\"address:\" .. addr) or hl.get_active_window(); "
@@ -370,6 +425,9 @@ Singleton {
     target: Shell.NiriMsg
     function onWindowOpened(address, workspaceName, appClass, title) {
       root._scheduleAutoSnap(address, workspaceName, appClass, title);
+    }
+    function onWindowsUpdated() {
+      root._handleMonitorChanges();
     }
   }
 
