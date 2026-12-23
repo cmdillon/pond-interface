@@ -45,8 +45,7 @@ Shell.Card {
       name: Tray.State.label(modelData)
       selected: root.menuItem === modelData
       acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
-      onClicked: mouse => root.used(modelData, mouse.button)
-      onPressAction: root.used(modelData, Qt.LeftButton)
+      onUsed: button => root.used(modelData, button)
       Icon { anchors.centerIn: parent; source: slot.modelData.icon; active: slot.active }
     }
   }
@@ -56,8 +55,7 @@ Shell.Card {
     x: root.gridInset + (root.columns - 1) * Shell.Theme.workspaceControlPitch
     name: root.overflow + " more tray icons"
     selected: root.listOpened
-    onClicked: root.listRequested()
-    onPressAction: root.listRequested()
+    onUsed: root.listRequested()
     Rectangle {
       anchors.centerIn: parent
       width: Math.max(24, more.implicitWidth + 10)
@@ -84,8 +82,7 @@ Shell.Card {
     name: "Tray"
     selected: root.listOpened || root.menuItem !== null
     acceptedButtons: Qt.LeftButton | Qt.RightButton
-    onClicked: root.listRequested()
-    onPressAction: root.listRequested()
+    onUsed: root.listRequested()
     Row {
       anchors.centerIn: parent
       spacing: 3
@@ -110,20 +107,18 @@ Shell.Card {
     Behavior on opacity { Shell.HoverAnimation {} }
   }
 
-  component Slot: MouseArea {
+  component Slot: Tray.PressArea {
     id: area
     property string name
     property bool selected: false
     readonly property bool active: containsMouse || selected
-    signal pressAction
     y: 4
     width: Shell.Theme.workspaceControlSize
     height: width
     hoverEnabled: true
-    cursorShape: Qt.PointingHandCursor
     Accessible.role: Accessible.Button
     Accessible.name: name
-    Accessible.onPressAction: pressAction()
+    Accessible.onPressAction: used(Qt.LeftButton)
     Rectangle {
       anchors.fill: parent
       radius: root.collapsed ? 12 : 8

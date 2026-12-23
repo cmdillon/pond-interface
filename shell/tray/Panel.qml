@@ -34,12 +34,11 @@ CardStack {
             radius: PanelStyle.rowRadius
             color: hover.hovered ? PanelStyle.drawerRowHover : "transparent"
           }
-          MouseArea {
+          Tray.PressArea {
             anchors.fill: parent
             enabled: list.interactive
             acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
-            cursorShape: Qt.PointingHandCursor
-            onClicked: mouse => root.used(row.modelData, mouse.button)
+            onUsed: button => root.used(row.modelData, button)
           }
           IconImage {
             x: 12
