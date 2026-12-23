@@ -70,9 +70,11 @@ Item {
     active: root.editing
     x: 40; y: PanelStyle.rowHeight
     width: parent.width - x - 12
+    onHeightChanged: if (root.editing && height > 0) Qt.callLater(root.reveal)
     sourceComponent: Column {
       id: form
-      spacing: 4
+      spacing: 6
+      bottomPadding: 8
       function focusPassword() {
         root.reveal();
         password.focusEditor();

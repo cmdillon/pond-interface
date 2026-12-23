@@ -16,6 +16,7 @@ DeviceList {
   devices: editing ? editingOrder : nearby
   selectedIndex: editing ? editingOrder.findIndex(n => n.ssid === editing) : -1
   listTop: headings.y + headings.height
+  listBottomPadding: 8
   viewportHeight: listTop + (Wifi.State.enabled ? 5 * PanelStyle.rowHeight : 0) + 10
 
   function reset() {
