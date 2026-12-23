@@ -194,10 +194,16 @@ ShellRoot {
     delegate: Scope {
       required property var modelData
       Wallpaper.Window {
+        id: wallpaper
         screen: modelData
         custom: Appearance.State.wallpaperMode === "custom"
         dimmed: Theme.translucent
         imageSource: Appearance.State.wallpaperUrl
+
+        IdleInhibitor {
+          window: wallpaper
+          enabled: System.Idle.keepAwake
+        }
 
         // The shared wallpaper window normally has an empty input region.
         mask: Region { item: desktopPointer }

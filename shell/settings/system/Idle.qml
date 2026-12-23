@@ -7,10 +7,17 @@ import Quickshell.Services.UPower
 
 Singleton {
   id: root
-  readonly property var defaults: ({lock: 0, display: 0, sleep: 0})
+  // Keep auto-sleep off by default; suspend/resume can freeze on some NVIDIA laptops.
+  readonly property var defaults: ({
+    pluggedIn: {lock: 600, display: 900, sleep: 0},
+    battery: {lock: 300, display: 600, sleep: 0}
+  })
   readonly property var choices: [0, 60, 120, 180, 300, 600, 900, 1200, 1500, 1800, 2700, 3600, 7200, 10800, 14400, 18000]
   readonly property var options: choices.map(seconds => ({label: label(seconds), value: String(seconds)}))
-  property var timeouts: ({pluggedIn: defaults, battery: defaults})
+  property var timeouts: ({
+    pluggedIn: Object.assign({}, defaults.pluggedIn),
+    battery: Object.assign({}, defaults.battery)
+  })
   readonly property string source: UPower.onBattery ? "battery" : "pluggedIn"
   // Session-only override. A wall-clock deadline also accounts for time asleep.
   property int durationMinutes: 0
@@ -25,6 +32,16 @@ Singleton {
         + (minutesLeft % 60 ? minutesLeft % 60 + " min " : "") + "left"
   readonly property var current: timeouts[source]
   readonly property var effective: keepAwake ? {lock: 0, display: 0, sleep: 0} : current
+  readonly property string summary: {
+    if (keepAwake) return "Keep Awake";
+    const active = [current.lock, current.display, current.sleep].filter(s => s > 0);
+    return active.length ? label(Math.min(...active)) : "Never";
+  }
+
+  Process {
+    running: root.keepAwake
+    command: ["systemd-inhibit", "--what=idle:sleep", "--who=Pond", "--why=Keep Awake", "--mode=block", "sleep", "infinity"]
+  }
 
   function toggleKeepAwake() {
     setKeepAwake(keepAwake ? 0 : -1);
@@ -72,6 +89,7 @@ Singleton {
   FileView {
     id: file
     path: StandardPaths.writableLocation(StandardPaths.ConfigLocation) + "/pond-interface/idle.json"
+    atomicWrites: true
     printErrors: false
     watchChanges: true
     onFileChanged: reload()
@@ -79,8 +97,8 @@ Singleton {
       try {
         const saved = JSON.parse(text());
         root.timeouts = {
-          pluggedIn: Object.assign({}, root.defaults, saved.pluggedIn),
-          battery: Object.assign({}, root.defaults, saved.battery)
+          pluggedIn: Object.assign({}, root.defaults.pluggedIn, saved.pluggedIn),
+          battery: Object.assign({}, root.defaults.battery, saved.battery)
         };
       } catch (e) { console.warn("Idle timeouts:", e); }
     }

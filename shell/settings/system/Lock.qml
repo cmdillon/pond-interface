@@ -35,7 +35,7 @@ Settings.Page {
         required property var modelData
         required property int index
         objectName: "lockField" + modelData.key
-        width: fields.width; step: index + 1
+        width: fields.width; step: index + 1; dropdown: true
         title: modelData.title
         value: System.Idle.label(System.Idle.timeouts[root.power][modelData.key])
         highlighted: root.dropdownField === modelData.key
@@ -43,6 +43,11 @@ Settings.Page {
         enabled: !root.dropdownField
         onClicked: root.openDropdown(modelData.key, field)
       }
+    }
+    Settings.Note {
+      topPadding: 8
+      visible: System.Idle.keepAwake
+      text: "Keep Awake is on (" + System.Idle.statusText + "). Automatic lock, display off, and sleep are paused."
     }
   }
   overlay: [
@@ -65,7 +70,7 @@ Settings.Page {
       id: dropdownLoader
       active: !!root.dropdownField
       x: root.width - width - 38
-      y: root.dropdownCenter - height / 2
+      y: Math.max(8, Math.min(root.height - height - 8, root.dropdownCenter - height / 2))
       sourceComponent: Component {
         Settings.Dropdown {
           objectName: "lockDropdown"

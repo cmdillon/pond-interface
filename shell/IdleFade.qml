@@ -8,6 +8,15 @@ import "settings/system" as System
 Scope {
   id: root
   readonly property int duration: 5000
+  readonly property bool hyprland: !!Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")
+  readonly property bool active: idle.enabled && idle.isIdle
+  property bool poweredOff: false
+
+  onActiveChanged: if (!active && poweredOff) {
+    poweredOff = false;
+    if (hyprland)
+      Quickshell.execDetached(["hyprctl", "dispatch", "hl.dsp.dpms(\"on\")"]);
+  }
 
   IdleMonitor {
     id: idle
@@ -17,15 +26,17 @@ Scope {
 
   Timer {
     interval: root.duration
-    running: idle.isIdle
-    onTriggered: Quickshell.execDetached(
-        Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")
-            ? ["hyprctl", "dispatch", "hl.dsp.dpms(\"off\")"]
-            : ["niri", "msg", "action", "power-off-monitors"])
+    running: root.active
+    onTriggered: {
+      root.poweredOff = true;
+      Quickshell.execDetached(root.hyprland
+          ? ["hyprctl", "dispatch", "hl.dsp.dpms(\"off\")"]
+          : ["niri", "msg", "action", "power-off-monitors"]);
+    }
   }
 
   Variants {
-    model: idle.isIdle ? Quickshell.screens : []
+    model: root.active ? Quickshell.screens : []
     PanelWindow {
       required property var modelData
       screen: modelData
