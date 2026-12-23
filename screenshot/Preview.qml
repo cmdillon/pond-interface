@@ -1,62 +1,31 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Effects
+import Quickshell.Io
 import Quickshell.Widgets
 import Pond.Screenshot.Native
 import "." as Screenshot
 
 Item {
   id: root
-  required property string outputName
+  required property string filePath
   property bool collapsed: false
   property bool dragging: false
-  readonly property bool hasScreenshot: Screenshot.State.imageSource !== ""
-      && Screenshot.State.outputName === outputName
-  width: collapsed ? 48 : 156
-  height: hasScreenshot ? (collapsed ? 48 : 112) : 0
-  visible: hasScreenshot
+  readonly property bool missing: thumbnail.status === Image.Error
   opacity: dragging ? 0 : 1
 
   ScreenshotDrag { id: nativeDrag }
+  FileView { id: dragFile; blockLoading: true; preload: false }
 
-  Rectangle {
-    id: shadowShape
-    anchors.fill: parent
-    radius: 12
-    color: "#707070"
-    visible: false
-    layer.enabled: true
-  }
-  Repeater {
-    model: [
-      { blur: 40, offsetY: 4, opacity: 0.10 },
-      { blur: 20, offsetY: 3, opacity: 0.12 },
-      { blur: 12, offsetY: 3, opacity: 0.15 },
-      { blur: 8, offsetY: 2, opacity: 0.20 },
-      { blur: 1, offsetY: 1, opacity: 0.25 }
-    ]
-    MultiEffect {
-      required property var modelData
-      anchors.fill: root
-      source: shadowShape
-      shadowEnabled: true
-      shadowColor: "black"
-      shadowOpacity: modelData.opacity
-      shadowBlur: 1
-      shadowVerticalOffset: modelData.offsetY
-      blurMax: modelData.blur
-    }
-  }
   ClippingRectangle {
     anchors.fill: parent
     radius: 12
-    color: "#707070"
+    color: "#333333"
     border { width: 1; color: "#24ffffff" }
     Image {
       id: thumbnail
       objectName: "screenshotThumbnail"
       anchors.fill: parent
-      source: Screenshot.State.imageSource
+      source: root.filePath ? "file://" + root.filePath.split("/").map(encodeURIComponent).join("/") : ""
       sourceSize: Qt.size(312, 224)
       fillMode: Image.PreserveAspectCrop
       asynchronous: true
@@ -68,6 +37,13 @@ Item {
       opacity: hover.hovered ? 0.5 : 0.1
       Behavior on opacity { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
     }
+    Text {
+      anchors.centerIn: parent
+      visible: root.missing
+      color: "white"
+      text: root.collapsed ? "?" : "File unavailable"
+      font { family: "Onest"; pixelSize: 12 }
+    }
   }
   HoverHandler { id: hover }
   MouseArea {
@@ -75,19 +51,22 @@ Item {
     anchors.fill: parent
     property point pressPosition
     property bool started: false
+    preventStealing: true
+    enabled: !root.missing
     cursorShape: Screenshot.State.dragging ? Qt.ClosedHandCursor : Qt.OpenHandCursor
     onPressed: mouse => { pressPosition = Qt.point(mouse.x, mouse.y); started = false; }
-    onClicked: if (root.collapsed && !started) Screenshot.State.copy()
+    onClicked: if (root.collapsed && !started) Screenshot.State.copy(root.filePath)
     onPositionChanged: mouse => {
       if (!pressed || started || Math.hypot(mouse.x - pressPosition.x, mouse.y - pressPosition.y)
-          < Qt.styleHints.startDragDistance) return;
-      if (Screenshot.State.dragging) return;
+          < Qt.styleHints.startDragDistance || Screenshot.State.dragging) return;
       started = true;
-      const generation = Screenshot.State.generation;
+      dragFile.path = root.filePath;
+      const payload = Qt.btoa(dragFile.data());
+      dragFile.path = "";
+      if (!payload) return;
       Screenshot.State.dragging = root.dragging = true;
-      const accepted = nativeDrag.start(root, Screenshot.State.imageSource, pressPosition);
+      nativeDrag.start(root, "data:image/png;base64," + payload, pressPosition);
       Screenshot.State.dragging = root.dragging = false;
-      if (accepted && generation === Screenshot.State.generation) Screenshot.State.dismiss();
     }
   }
 
@@ -127,31 +106,42 @@ Item {
     objectName: "dismissScreenshot"
     x: 8
     y: 8
-    label: "Dismiss screenshot"
+    label: "Remove from sidebar"
     iconSource: Qt.resolvedUrl("assets/close.svg")
-    onActivated: Screenshot.State.dismiss()
+    onActivated: Screenshot.State.dismiss(root.filePath)
+  }
+  ActionButton {
+    objectName: "editScreenshot"
+    anchors.horizontalCenter: parent.horizontalCenter
+    y: 8
+    visible: !root.missing
+    label: "Edit screenshot"
+    iconSource: Qt.resolvedUrl("assets/edit.svg")
+    onActivated: Screenshot.State.edit(root.filePath)
   }
   ActionButton {
     objectName: "copyScreenshot"
     x: parent.width - width - 8
     y: 8
+    visible: !root.missing
     label: "Copy screenshot"
     iconSource: Qt.resolvedUrl("assets/copy.svg")
-    onActivated: Screenshot.State.copy()
+    onActivated: Screenshot.State.copy(root.filePath)
   }
   Rectangle {
-    anchors.horizontalCenter: parent.horizontalCenter
-    y: -13
+    anchors.left: parent.left
+    anchors.bottom: parent.bottom
+    anchors.margins: 8
     width: 60
-    height: 25
-    radius: 13
+    height: 23
+    radius: 12
     color: "#CBA6F7"
-    visible: Screenshot.State.copied && !root.collapsed
+    visible: root.filePath !== "" && Screenshot.State.copiedPath === root.filePath && !root.collapsed
     Text {
       anchors.centerIn: parent
-      text: "Copy’d"
+      text: "Copied"
       color: "#3D2C52"
-      font { family: "Onest"; pixelSize: 13; weight: Font.Medium }
+      font { family: "Onest"; pixelSize: 12; weight: Font.Medium }
     }
   }
 }

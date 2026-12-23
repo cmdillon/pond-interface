@@ -12,7 +12,8 @@ PanelWindow {
   required property var bar
 
   screen: bar.screen
-  visible: bar.panelOpen
+  // During native drags the drop target must be the application underneath.
+  visible: bar.panelOpen && !bar.screenshotDragging
   color: "transparent"
 
   anchors {

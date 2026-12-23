@@ -6,90 +6,106 @@ import Quickshell.Io
 
 Singleton {
   id: root
-  property string imageSource: ""
-  property string outputName: ""
-  property int generation: 0
-  property bool copied: false
+
+  // Keep only paths, newest first. Full-resolution data is needed only on drag.
+  property var paths: []
+  readonly property int count: paths.length
+  property string peekOutput: ""
+  property string copiedPath: ""
   property bool dragging: false
-  readonly property string helper: decodeURIComponent(Qt.resolvedUrl("clipboard.py").toString().replace(/^file:\/\//, ""))
+  readonly property string script: (Quickshell.env("XDG_CONFIG_HOME") || Quickshell.env("HOME") + "/.config")
+      + "/hypr/screenshot.sh"
+  signal editing()
 
-  function receive(path, output) {
-    copied = false;
-    if (!dragging) dismissTimer.restart();
-    const reader = readerComponent.createObject(root, {
-      captureGeneration: ++generation,
-      captureOutput: output || Quickshell.screens[0]?.name || "",
-      command: ["python3", helper, "read", path || ""]
-    });
-    reader.running = true;
+  FileView {
+    id: history
+    path: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state")
+        + "/pond-interface/screenshots.json"
+    blockLoading: true
+    // A dismissal immediately after a capture must be the last write on disk.
+    blockWrites: true
+    atomicWrites: true
+    printErrors: false
+    onSaveFailed: error => console.warn("Saving screenshot history:", error)
   }
 
-  function dismiss() {
-    dismissTimer.stop();
-    ++generation;
-    imageSource = "";
-    copied = false;
+  Component.onCompleted: {
+    try {
+      const saved = JSON.parse(history.text() || "[]");
+      if (Array.isArray(saved))
+        paths = saved.filter(path => typeof path === "string" && path.startsWith("/") && path.endsWith(".png"));
+    } catch (e) {
+      console.warn("Loading screenshot history:", e);
+    }
   }
 
-  function copy() {
-    if (!imageSource || copier.running) return;
-    copier.captureGeneration = generation;
-    copier.payload = imageSource.substring("data:image/png;base64,".length);
-    copier.stdinEnabled = true;
+  function update(next) {
+    paths = next;
+    history.setText(JSON.stringify(next) + "\n");
+    if (!count) peekOutput = "";
+    if (!paths.includes(copiedPath)) copiedPath = "";
+  }
+
+  function receive(path, output, original, copied) {
+    if (!path || !path.startsWith("/") || !path.endsWith(".png")) return;
+    if (original) {
+      // Finishing an edit must not resurrect an entry cleared while Satty was open.
+      if (!paths.includes(original)) return;
+      update(paths.map(item => item === original ? path : item));
+    } else {
+      update([path, ...paths.filter(item => item !== path)]);
+    }
+    if (copied) showCopied(path);
+    if (path === paths[0]) {
+      peekOutput = output;
+      peekTimer.restart();
+    }
+  }
+
+  function dismiss(path) {
+    update(paths.filter(item => item !== path));
+  }
+
+  function clear() {
+    update([]);
+  }
+
+  function edit(path) {
+    peekOutput = "";
+    editing();
+    Quickshell.execDetached([script, "edit", path]);
+  }
+
+  function copy(path) {
+    if (!path || copier.running) return;
+    copier.filePath = path;
     copier.running = true;
   }
 
-  onDraggingChanged: {
-    if (dragging) dismissTimer.stop();
-    else if (imageSource) dismissTimer.restart();
-  }
-
-  Component {
-    id: readerComponent
-    Process {
-      id: reader
-      required property int captureGeneration
-      required property string captureOutput
-      property string payload: ""
-      stdout: StdioCollector { onStreamFinished: reader.payload = text.trim() }
-      stderr: StdioCollector { onStreamFinished: if (text.trim()) console.warn(text.trim()) }
-      onExited: code => {
-        if (captureGeneration === root.generation && code === 0 && payload) {
-          root.outputName = captureOutput;
-          root.imageSource = "data:image/png;base64," + payload;
-          root.copied = true;
-          copyTag.restart();
-          if (!root.dragging) dismissTimer.restart();
-        }
-        destroy();
-      }
-    }
+  function showCopied(path) {
+    copiedPath = path;
+    copyTag.restart();
   }
 
   Process {
     id: copier
-    property int captureGeneration
-    property string payload
-    command: ["python3", root.helper, "copy"]
-    onStarted: { write(payload); stdinEnabled = false; payload = ""; }
-    stderr: StdioCollector { onStreamFinished: if (text.trim()) console.warn(text.trim()) }
+    property string filePath
+    command: [root.script, "copy", filePath]
     onExited: code => {
-      if (code === 0 && captureGeneration === root.generation) {
-        root.copied = true;
-        copyTag.restart();
-      }
+      if (code === 0 && root.paths.includes(filePath)) root.showCopied(filePath);
     }
   }
 
+  // The sidebar can slide away again without expiring any screenshots.
   Timer {
-    id: dismissTimer
-    interval: 30000
-    onTriggered: root.dismiss()
+    id: peekTimer
+    interval: 2400
+    onTriggered: root.peekOutput = ""
   }
 
   Timer {
     id: copyTag
-    interval: 2000
-    onTriggered: root.copied = false
+    interval: 1800
+    onTriggered: root.copiedPath = ""
   }
 }

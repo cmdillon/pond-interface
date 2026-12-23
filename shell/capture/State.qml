@@ -10,7 +10,8 @@ Singleton {
 
   property bool barVisible: false
   property string targetOutputName: ""
-  property bool annotate: true
+  property bool annotate: false
+  property bool autoCopy: true
   property int selectedIndex: 0
 
   property bool recording: false
@@ -45,15 +46,18 @@ Singleton {
     else openBar();
   }
 
-  function setAnnotate(enabled) {
-    const next = !!enabled;
-    if (next === annotate) return;
-    annotate = next;
-    configFile.setText(JSON.stringify({ annotate: annotate }, null, 2) + "\n");
+  function savePreferences() {
+    configFile.setText(JSON.stringify({ annotate, autoCopy }, null, 2) + "\n");
   }
 
   function toggleAnnotate() {
-    setAnnotate(!annotate);
+    annotate = !annotate;
+    savePreferences();
+  }
+
+  function toggleAutoCopy() {
+    autoCopy = !autoCopy;
+    savePreferences();
   }
 
   function launch(action) {
@@ -130,6 +134,8 @@ Singleton {
   FileView {
     id: configFile
     path: StandardPaths.writableLocation(StandardPaths.ConfigLocation) + "/pond-interface/capture.json"
+    atomicWrites: true
+    blockWrites: true
     watchChanges: true
     printErrors: false
     onFileChanged: reload()
@@ -138,6 +144,8 @@ Singleton {
         const parsed = JSON.parse(text());
         if (typeof parsed.annotate === "boolean")
           root.annotate = parsed.annotate;
+        if (typeof parsed.autoCopy === "boolean")
+          root.autoCopy = parsed.autoCopy;
       } catch (e) {
         console.warn("pond capture: invalid capture.json:", e);
       }

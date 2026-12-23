@@ -3,7 +3,7 @@ import QtQuick
 import "WorkspaceGrid.js" as Grid
 import Quickshell
 import Quickshell.Io
-import Pond.Screenshot as Screenshot
+import "screenshot" as Screenshot
 
 // Hyprland IPC adapter preserving Pond's NiriMsg singleton API so Sidebar.qml,
 // minimap/Map.qml, minimap/DragSession.qml, KeyboardFeedback.qml, audio/State.qml,
@@ -704,8 +704,10 @@ Singleton {
   IpcHandler {
     target: "screenshot"
     function receive(path: string): void {
-      if (path)
-        Screenshot.State.receive(path, Displays.sidebarFor(root.focusedOutputName));
+      Screenshot.State.receive(path, Displays.sidebarFor(root.focusedOutputName), "", false);
+    }
+    function completed(path: string, original: string, copied: bool): void {
+      Screenshot.State.receive(path, Displays.sidebarFor(root.focusedOutputName), original, copied);
     }
   }
 

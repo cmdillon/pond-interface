@@ -68,8 +68,11 @@ Scope {
             else
               Capture.State.launch(root.actions[Capture.State.selectedIndex].id);
             event.accepted = true;
+          } else if (event.key === Qt.Key_C) {
+            if (!event.isAutoRepeat) Capture.State.toggleAutoCopy();
+            event.accepted = true;
           } else if (event.key === Qt.Key_A) {
-            Capture.State.toggleAnnotate();
+            if (!event.isAutoRepeat) Capture.State.toggleAnnotate();
             event.accepted = true;
           } else if (event.key >= Qt.Key_1 && event.key <= Qt.Key_5) {
             const idx = event.key - Qt.Key_1;
@@ -136,7 +139,7 @@ Scope {
           anchors.centerIn: parent
           spacing: 12
 
-          // Header: Pond Gramercy serif title + Annotate toggle + Stop pill (when recording) + Close
+          // Header: Pond Gramercy serif title + screenshot options + Stop pill (when recording) + Close
           Item {
             width: tileRow.implicitWidth
             height: 28
@@ -207,57 +210,15 @@ Scope {
               anchors.verticalCenter: parent.verticalCenter
               spacing: 8
 
-              // Annotate in Satty toggle chip
-              Rectangle {
-                anchors.verticalCenter: parent.verticalCenter
-                height: 26
-                width: annotateRow.implicitWidth + 18
-                radius: 13
-                color: Capture.State.annotate
-                    ? Shell.Theme.colors.selectFill
-                    : (annotateMouse.containsMouse ? Shell.Theme.colors.drawerHover : Shell.Theme.colors.drawerFill)
-                border.width: 1
-                border.color: Capture.State.annotate
-                    ? Shell.Theme.colors.panelBorder
-                    : Qt.alpha(Shell.Theme.colors.text, 0.12)
-
-                Behavior on color { ColorAnimation { duration: 120 } }
-
-                Row {
-                  id: annotateRow
-                  anchors.centerIn: parent
-                  spacing: 6
-
-                  Rectangle {
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 7
-                    height: 7
-                    radius: 3.5
-                    color: Capture.State.annotate
-                        ? Shell.Theme.colors.todayFill
-                        : Qt.alpha(Shell.Theme.colors.text, 0.32)
-                    Behavior on color { ColorAnimation { duration: 120 } }
-                  }
-
-                  Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: Capture.State.annotate ? "Annotate: On" : "Annotate: Off"
-                    font.family: Shell.Theme.fontFamily
-                    font.pixelSize: 11
-                    font.weight: Font.Medium
-                    color: Capture.State.annotate
-                        ? Shell.Theme.colors.text
-                        : Qt.alpha(Shell.Theme.colors.text, 0.65)
-                  }
-                }
-
-                MouseArea {
-                  id: annotateMouse
-                  anchors.fill: parent
-                  hoverEnabled: true
-                  cursorShape: Qt.PointingHandCursor
-                  onClicked: Capture.State.toggleAnnotate()
-                }
+              CaptureOption {
+                label: "Auto-copy"
+                checked: Capture.State.autoCopy
+                onToggled: Capture.State.toggleAutoCopy()
+              }
+              CaptureOption {
+                label: "Annotate"
+                checked: Capture.State.annotate
+                onToggled: Capture.State.toggleAnnotate()
               }
 
               // Minimal Pond close button
@@ -452,7 +413,7 @@ Scope {
           // Subtle keyboard hint footer
           Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: "1–5 capture   ·   A toggle Satty   ·   Enter launch   ·   Esc close"
+            text: "1–5 capture   ·   C auto-copy   ·   A annotate   ·   Enter launch   ·   Esc close"
             font.family: Shell.Theme.plexFontFamily
             font.pixelSize: 10
             color: Qt.alpha(Shell.Theme.colors.text, 0.46)

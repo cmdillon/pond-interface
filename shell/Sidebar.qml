@@ -14,7 +14,8 @@ import "minimap" as Minimap
 import "notifications" as Notifications
 import "installs" as Installs
 import "tray" as Tray
-import Pond.Screenshot as Screenshot
+import "screenshot" as Screenshot
+import "capture" as Capture
 
 PanelWindow {
   id: root
@@ -33,7 +34,7 @@ PanelWindow {
       || Notifications.State.panelOpen
       || workspacesCard.dragSession.active
       || keyboardFeedback.visible
-      || (Screenshot.State.imageSource !== "" && Screenshot.State.outputName === root.screen.name)
+      || Screenshot.State.peekOutput === root.screen.name
   property real revealProgress: revealed ? 1 : 0
   signal toggleRequested
   readonly property real cardWidth: controls.width
@@ -72,10 +73,11 @@ PanelWindow {
 
   readonly property real panelX: Theme.sidebarOuterMargin + cardWidth + Theme.sidebarCardGap
   readonly property bool panelOpen: activePanel !== null
+  readonly property bool screenshotDragging: Screenshot.State.dragging
   readonly property var activePanel: Object.values(panels).find(panel => panel.opened) ?? null
   property string pendingPanel: ""
   readonly property var panels: ({power: powerPanel, wifi: wifiPanel, awake: awakePanel, audio: audioPanel, bluetooth: bluetoothPanel, monitor: monitorPanel,
-    tray: trayPanel, trayMenu: trayMenu})
+    tray: trayPanel, trayMenu: trayMenu, screenshots: screenshotPanel})
 
   function dismissPanels() {
     panelSwitchDelay.stop();
@@ -139,6 +141,18 @@ PanelWindow {
   }
 
   Connections {
+    target: Screenshot.State
+    function onEditing() { root.dismissPanels(); }
+  }
+  Connections {
+    target: Capture.State
+    function onBarVisibleChanged() {
+      if (!Capture.State.barVisible) return;
+      Screenshot.State.peekOutput = "";
+      screenshotPanel.closeAll();
+    }
+  }
+  Connections {
     target: Settings.State
     function onOpening() {
       root.dismissPanels();
@@ -192,7 +206,7 @@ PanelWindow {
     id: cardBlur
     regions: [timeCard.blurRegion, workspaceMap.blurRegion, workspacesCard.blurRegion, trayCard.blurRegion, monitorCard.blurRegion, mediaCard.blurRegion,
       notificationCard.blurRegion, installsCard.blurRegion, controls.blurRegion,
-      powerPanel.blurRegion, wifiPanel.blurRegion, awakePanel.blurRegion, audioPanel.blurRegion, bluetoothPanel.blurRegion, monitorPanel.blurRegion, trayPanel.blurRegion]
+      powerPanel.blurRegion, wifiPanel.blurRegion, awakePanel.blurRegion, audioPanel.blurRegion, bluetoothPanel.blurRegion, monitorPanel.blurRegion, trayPanel.blurRegion, screenshotPanel.blurRegion]
   }
   // Resizing the layer animates the entire sidebar in Hyprland. Reserve the
   // panel space up front and only extend the input mask when a panel opens.
@@ -362,6 +376,14 @@ PanelWindow {
     maximumHeight: root.height - 2 * Theme.sidebarOuterMargin
   }
 
+  Capture.ScreenshotPanel {
+    id: screenshotPanel
+    x: root.panelX
+    y: Math.max(Theme.sidebarOuterMargin, bottomStack.y + screenshotStack.height - height)
+    maximumHeight: root.height - 2 * Theme.sidebarOuterMargin
+    z: 80
+  }
+
   PowerPanel {
     id: powerPanel
     x: root.panelX
@@ -411,9 +433,11 @@ PanelWindow {
     anchors.bottomMargin: Theme.sidebarOuterMargin
     width: controls.width
     spacing: Theme.sidebarCardGap
-    Screenshot.Preview {
+    Capture.ScreenshotStack {
+      id: screenshotStack
       width: root.cardWidth
-      outputName: root.screen.name
+      opened: screenshotPanel.opened
+      onGalleryRequested: root.togglePanel("screenshots")
       collapsed: root.collapseProgress > 0.5
     }
     BrightnessFeedback {
