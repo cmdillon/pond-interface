@@ -190,6 +190,9 @@ def _hypr_load():
     seen = set()
     workspace_keys = {mods: {} for mods in HYPR_WORKSPACE_BINDS}
     for idx, b in enumerate(raw):
+        # Passive listeners must not appear as shortcuts or shadow real bindings.
+        if b.get('non_consuming') and b.get('description') == 'pond-shortcut-guide: dismiss':
+            continue
         key = str(b.get('key') or '')
         if not key:
             continue
