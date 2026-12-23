@@ -179,7 +179,8 @@ Card {
         Shadow {
           anchors.fill: parent
           cornerRadius: PanelStyle.radius
-          shadows: PanelStyle.controlShadows
+          visible: !Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")
+          shadows: visible ? PanelStyle.controlShadows : []
         }
         Card {
           id: volumeCard

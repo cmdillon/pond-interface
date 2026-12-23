@@ -91,8 +91,8 @@ FocusScope {
         width: root.width
         maximumHeight: root.maximumHeight
         actionMenu: true
-        // Hyprland blurs behind the sidebar's shadows, so only keep the tightest one.
-        shadows: Shell.PanelStyle.frontShadows.slice(-1)
+        // Hyprland blurs behind every pixel above ignore_alpha (0.05) on pond-sidebar.
+        shadows: Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE") ? [] : Shell.PanelStyle.frontShadows.slice(-1)
         options: root.options
         onDismissed: root.back()
         onSelected: value => root.choose(Number(value))

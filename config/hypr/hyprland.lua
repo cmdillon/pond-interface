@@ -278,10 +278,18 @@ hl.window_rule({
 -- Pond shell layer rules (blur for sidebar/cards/launcher, instant overlay for zones)
 hl.layer_rule({
     name         = "pond-shell-blur",
-    match        = { namespace = "^pond-((sidebar|volume|brightness|keyboard|recording-pill|capture-pill)$|calendar-|battery-|notification-|settings-)" },
+    match        = { namespace = "^pond-(sidebar|volume|brightness|keyboard)$" },
     blur         = true,
     xray         = false,
     ignore_alpha = 0.05,
+})
+
+hl.layer_rule({
+    name         = "pond-popup-blur",
+    match        = { namespace = "^pond-((recording-pill|capture-pill)$|calendar-|battery-|notification-|settings-)" },
+    blur         = true,
+    xray         = false,
+    ignore_alpha = 0.4,
 })
 
 hl.layer_rule({

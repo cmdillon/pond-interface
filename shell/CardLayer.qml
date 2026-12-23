@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Effects
+import Quickshell
 
 // Keep each page alive while scaling and clipping it behind the front card.
 Item {
@@ -22,6 +23,9 @@ Item {
   readonly property real cardScale: width / PanelStyle.width
   readonly property real dividerY: cardLoader.item?.headerDividerY ?? 59.5
   readonly property bool hasHeaderDivider: cardLoader.item?.headerDividerVisible ?? true
+  // Hyprland blurs behind every pixel above ignore_alpha (0.05) on pond-sidebar,
+  // which turns drop shadows into a sharp translucent halo around the card.
+  readonly property bool hyprland: !!Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")
 
   clip: false
 
@@ -29,8 +33,8 @@ Item {
     anchors.fill: parent
     cornerRadius: Theme.lerp(PanelStyle.radius, 14.38,
                              root.backingAmount)
-    shadows: PanelStyle.frontShadows
-    visible: opacity > 0.001
+    shadows: root.hyprland ? [] : PanelStyle.frontShadows
+    visible: !root.hyprland && opacity > 0.001
     opacity: 1 - root.backingAmount
   }
 
@@ -38,8 +42,8 @@ Item {
     anchors.fill: parent
     cornerRadius: Theme.lerp(PanelStyle.radius, 14.38,
                              root.backingAmount)
-    shadows: PanelStyle.backShadows
-    visible: opacity > 0.001
+    shadows: root.hyprland ? [] : PanelStyle.backShadows
+    visible: !root.hyprland && opacity > 0.001
     opacity: root.backingAmount
   }
 

@@ -46,10 +46,10 @@ Item {
       mask: Region {}
 
       Shadow {
-        visible: root.collapsed
+        visible: root.collapsed && !Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")
         anchors.fill: card
         cornerRadius: card.radius
-        shadows: PanelStyle.controlShadows
+        shadows: visible ? PanelStyle.controlShadows : []
       }
       Card {
         id: card
