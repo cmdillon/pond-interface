@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell
 import ".."
 import "../settings" as Settings
 
@@ -51,6 +52,6 @@ Item {
     activeFocusOnTab: true
     Keys.onReturnPressed: clicked()
     Keys.onSpacePressed: clicked()
-    onClicked: Settings.State.open(heading.Window.window.screen.name, heading.page)
+    onClicked: Settings.State.open(heading.QsWindow.window?.screen?.name ?? "", heading.page)
   }
 }
