@@ -77,6 +77,9 @@ Item {
         width: Math.max(0, summary.width - x)
         height: Notifications.Style.summaryIconSize
         spacing: 8
+        // Whole icons that fit after the divider, keeping one gap before the card edge.
+        readonly property int iconCapacity: Math.floor(
+            (width - 1 - spacing) / (Notifications.Style.summaryIconSize + spacing))
         opacity: root.collapseProgress < 0.31 ? 1 : 0
         visible: !root.empty && opacity > 0.001
 
@@ -93,6 +96,7 @@ Item {
             required property var modelData
             required property int index
 
+            visible: index < applications.iconCapacity
             width: Notifications.Style.summaryIconSize
             height: Notifications.Style.summaryIconSize
             source: modelData.iconSource || ""
