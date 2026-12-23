@@ -57,6 +57,7 @@ CardStack {
             text: Tray.State.label(row.modelData)
             textFormat: Text.PlainText
             elide: Text.ElideRight
+            maximumLineCount: 1
             color: Theme.colors.text
             opacity: row.off ? 0.45 : 1
             font.family: Theme.fontFamily

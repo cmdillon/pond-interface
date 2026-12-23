@@ -18,7 +18,10 @@ Singleton {
     return item.id.startsWith("chrome_status_icon_")
         ? item.id + ":" + item.tooltipTitle : item.id;
   }
-  function label(item) { return item.title || item.tooltipTitle || item.id; }
+  // Apps without a title fall back to their tooltip, which can run to several lines.
+  function label(item) {
+    return (item.title || item.tooltipTitle || item.id).trim().split("\n")[0];
+  }
   function isHidden(item) { return hidden.includes(key(item)); }
 
   function load(config) {

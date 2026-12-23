@@ -32,6 +32,8 @@ ShellRoot {
     expect([state.hidden, state.isHidden(fakes[0]), state.isHidden(fakes[1])], [["b"], false, true], "Unhide");
     state.showAll();
     expect([state.hidden, saves], [[], 4], "Show all");
+    expect([state.label(fakes[0]), state.label({title: "", tooltipTitle: "App (idle)\nHost: running", id: "app"}),
+            state.label({title: "", tooltipTitle: "", id: "app"})], ["A", "App (idle)", "app"], "Labels");
     const electron = title => state.key({id: "chrome_status_icon_1", tooltipTitle: title});
     if (electron("Slack") === electron("Signal")) throw new Error("Electron apps share a key");
   }
