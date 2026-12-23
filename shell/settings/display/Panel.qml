@@ -15,11 +15,12 @@ Settings.Page {
   property real dropdownCenter: 0
   readonly property var monitor: Display.State.selected
   readonly property bool multiple: Display.State.monitors.length > 1
+  function scaleLabel(s) { return Number(s).toFixed(2).replace(/\.?0+$/, "") + "x"; }
   readonly property var rows: {
     const m = monitor;
     if (!m) return [];
     const result = [];
-    if (m.scales.length > 1) result.push({key:"scale",title:"Scale",value:m.scale + "x",current:String(m.scale),options:m.scales.map(s=>({label:s+"x",value:String(s)}))});
+    if (m.scales.length > 1) result.push({key:"scale",title:"Scale",value:scaleLabel(m.scale),current:String(m.scale),options:m.scales.map(s=>({label:scaleLabel(s),value:String(s)}))});
     if (m.resolutions.some(r=>r.value!==m.width+"x"+m.height)) result.push({key:"resolution",title:"Resolution",value:m.width+" x "+m.height,current:m.width+"x"+m.height,options:m.resolutions});
     if (m.rates.some(r=>r.value!==String(m.refresh))) result.push({key:"refresh",title:"Refresh rate",value:(m.refresh/1000).toFixed(3).replace(/\.?0+$/, "")+" Hz",current:String(m.refresh),options:m.rates});
     if (m.vrrSupported) result.push({key:"vrr",title:"Adaptive sync",value:m.vrrEnabled?"On":"Off",current:"",options:[],toggle:true,checked:m.vrrEnabled});

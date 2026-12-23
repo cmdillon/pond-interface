@@ -27,6 +27,7 @@ HYPR_TRANSFORMS = ('Normal', '90', '180', '270', 'Flipped', 'Flipped90', 'Flippe
 GREETER = Path('/var/lib/pond-greeter/outputs.kdl')
 GREETER_KEYS = ('mode', 'scale', 'transform', 'position', 'focus-at-startup')
 SCALES = (0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2)
+HYPR_TARGET_SCALES = (0.25, 0.5, 0.75, 1, 1.25, 4 / 3, 1.5, 1.75, 2)
 TRANSFORMS = {
     'Normal': 'normal', '90': '90', '180': '180', '270': '270',
     'Flipped': 'flipped', 'Flipped90': 'flipped-90',
@@ -39,6 +40,49 @@ def run(*args):
     if p.returncode:
         raise RuntimeError(p.stderr.strip() or p.stdout.strip() or 'Display command failed')
     return p.stdout
+
+
+def _hypr_scale_step(scale):
+    scale = float(scale) or 1.0
+    k = int(math.floor(scale * 120.0 + 0.5))
+    return k if k > 0 and abs(scale - k / 120.0) < 1e-4 else None
+
+
+def _hypr_scale_value(k):
+    val = round(k / 120.0, 6)
+    return int(val) if val.is_integer() else val
+
+
+def _hypr_normalize_scale(scale):
+    k = _hypr_scale_step(scale)
+    return _hypr_scale_value(k) if k is not None else (float(scale) or 1.0)
+
+
+def _hypr_exact_scale(scale):
+    k = _hypr_scale_step(scale)
+    return k / 120.0 if k is not None else (float(scale) or 1.0)
+
+
+def _hypr_snap_scale(width, height, scale):
+    scale = float(scale)
+    if not math.isfinite(scale) or scale <= 0:
+        raise ValueError('Unsupported display scale')
+    if width <= 0 or height <= 0:
+        return _hypr_normalize_scale(scale)
+    k0 = max(1, int(math.floor(scale * 120.0 + 0.5)))
+    # Mirror Hyprland's Monitor::applyMonitorRule clean-divisor search.
+    for delta in range(max(k0, 120) + 1):
+        for k in ((k0,) if delta == 0 else (k0 + delta, k0 - delta)):
+            if k <= 0:
+                continue
+            s = k / 120.0
+            if (width / s).is_integer() and (height / s).is_integer():
+                return _hypr_scale_value(k)
+    return _hypr_normalize_scale(scale)
+
+
+def _hypr_scales(width, height):
+    return sorted({_hypr_snap_scale(width, height, s) for s in HYPR_TARGET_SCALES})
 
 
 def _hypr_outputs():
@@ -69,10 +113,11 @@ def _hypr_outputs():
         if cur_idx is None:
             modes.insert(0, {'width': cur_w, 'height': cur_h, 'refresh_rate': cur_rate})
             cur_idx = 0
-        scale = float(m.get('scale', 1.0)) or 1.0
+        scale = _hypr_normalize_scale(m.get('scale', 1.0))
+        exact_scale = _hypr_exact_scale(scale)
         t_idx = int(m.get('transform', 0)) % len(HYPR_TRANSFORMS)
         transform = HYPR_TRANSFORMS[t_idx]
-        lw, lh = (cur_h / scale, cur_w / scale) if t_idx % 2 == 1 else (cur_w / scale, cur_h / scale)
+        lw, lh = (cur_h / exact_scale, cur_w / exact_scale) if t_idx % 2 == 1 else (cur_w / exact_scale, cur_h / exact_scale)
         result[name] = {
             'name': name,
             'make': m.get('make') or '',
@@ -120,7 +165,8 @@ def advertised_modes(m):
 
 def logical_size(m):
     mode, logical = current_mode(m), m['logical']
-    w, h = mode['width'] / logical['scale'], mode['height'] / logical['scale']
+    scale = _hypr_exact_scale(logical['scale']) if IS_HYPRLAND else logical['scale']
+    w, h = mode['width'] / scale, mode['height'] / scale
     if str(logical['transform']).lower() in ('90', '270', 'flipped90', 'flipped270'): w, h = h, w
     return w, h
 
@@ -176,7 +222,8 @@ def status(data=None):
         rates = sorted({m['refresh_rate'] for m in modes
                         if (m['width'], m['height']) == (mode['width'], mode['height'])}, reverse=True)
         # Fractional scaling is a compositor capability, not an EDID mode list.
-        scales = sorted(set(SCALES) | {monitor['logical']['scale']})
+        base_scales = _hypr_scales(mode['width'], mode['height']) if IS_HYPRLAND else SCALES
+        scales = sorted(set(base_scales) | {monitor['logical']['scale']})
         label = 'Built-in' if name.startswith(('eDP-', 'LVDS-', 'DSI-', 'DPI-')) else monitor.get('model') or monitor.get('make') or name
         monitors.append(dict(name=name, label=label,
             identity=identity(monitor), logical=placement(monitor), mode=mode_id(mode),
@@ -382,7 +429,8 @@ def _hypr_apply(action, name='', value='', expected_identity=''):
             raise ValueError('Display is no longer connected')
         m = wanted[name]
         if action == 'scale':
-            m['logical']['scale'] = float(value)
+            md = current_mode(m)
+            m['logical']['scale'] = _hypr_snap_scale(md['width'], md['height'], value)
         elif action == 'rotate':
             m['logical']['transform'] = rotated_transform(m['logical']['transform'], value)
         elif action in ('resolution', 'refresh'):
@@ -393,6 +441,9 @@ def _hypr_apply(action, name='', value='', expected_identity=''):
                 raise ValueError('This display does not advertise that mode')
             index, _ = min(candidates, key=lambda entry: abs(entry[1]['refresh_rate'] - mode['refresh_rate']))
             m['current_mode'] = index
+            if action == 'resolution':
+                md = current_mode(m)
+                m['logical']['scale'] = _hypr_snap_scale(md['width'], md['height'], m['logical']['scale'])
         elif action == 'vrr':
             if not m['vrr_supported'] or value not in ('on', 'off'):
                 raise ValueError('Adaptive sync is unavailable on this display')
@@ -401,7 +452,7 @@ def _hypr_apply(action, name='', value='', expected_identity=''):
             return status(before)
         else:
             raise ValueError('Unknown display action')
-        w, h = map(int, logical_size(m))
+        w, h = map(math.ceil, logical_size(m))
         m['logical'].update(width=w, height=h)
         rects = reflow(before, wanted) if action in ('scale', 'resolution', 'rotate') else geometry(before)
     for r in rects:
@@ -415,9 +466,10 @@ def _hypr_apply(action, name='', value='', expected_identity=''):
         t_idx = HYPR_TRANSFORMS.index(m['logical']['transform'])
         pos = f'{m["logical"]["x"]}x{m["logical"]["y"]}'
         vrr = 1 if m.get('vrr_enabled') else 0
+        scale_str = f'{m["logical"]["scale"]:.6f}'.rstrip('0').rstrip('.')
         rules.append(
             f'hl.monitor({{ output = {json.dumps(mon_name)}, mode = {json.dumps(mode_str)}, '
-            f'position = {json.dumps(pos)}, scale = {m["logical"]["scale"]:g}, transform = {t_idx}, vrr = {vrr} }})'
+            f'position = {json.dumps(pos)}, scale = {scale_str}, transform = {t_idx}, vrr = {vrr} }})'
         )
     lua = '-- Managed by Pond Display Settings\n' + '\n'.join(rules) + '\n'
     if action == 'vrr':
