@@ -24,7 +24,7 @@ Settings.Page {
   readonly property var rows: {
     const result = [];
     for (const bind of binds) {
-      if (query && !bind.label.toLowerCase().includes(query)) continue;
+      if (query && !shortcutName(bind).toLowerCase().includes(query)) continue;
       if (!result.length || result[result.length - 1].section !== bind.section) result.push({header: true, section: bind.section});
       result.push(bind);
     }
@@ -35,6 +35,11 @@ Settings.Page {
   Component.onCompleted: run(["load"])
 
   function modifier(name) { return ["Mod", "Ctrl", "Shift", "Alt"].includes(name); }
+  function shortcutName(bind) {
+    const keys = bind.keys || [];
+    const action = bind.tapHold ? `Tap ${keys[0]}, then hold ${keys[1]}` : keys.join("+");
+    return [bind.label, action].filter(Boolean).join(", ");
+  }
   function strong(text) {
     return `<font color="${Shell.Theme.colors.text}">${text.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</font>`;
   }
@@ -101,11 +106,12 @@ Settings.Page {
       }
       Rectangle {
         visible: !row.modelData.header
+        enabled: !row.modelData.tapHold
         anchors.fill: parent; radius: 12
         color: hover.hovered ? Shell.PanelStyle.rowHover : "transparent"
-        Accessible.role: Accessible.Button
-        Accessible.name: (row.modelData.label || "") + ", " + (row.modelData.keys || []).join("+")
-        Accessible.onPressAction: root.record(row.modelData)
+        Accessible.role: row.modelData.tapHold ? Accessible.StaticText : Accessible.Button
+        Accessible.name: root.shortcutName(row.modelData)
+        Accessible.onPressAction: if (enabled) root.record(row.modelData)
         Text {
           x: 20; width: keys.x - 40; anchors.verticalCenter: parent.verticalCenter
           text: row.modelData.label || ""; elide: Text.ElideRight
@@ -116,8 +122,12 @@ Settings.Page {
           id: keys
           anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter
           spacing: 5
+          Loader {
+            active: !!row.modelData.tapHold
+            sourceComponent: TapHold { keyName: row.modelData.keys[0] }
+          }
           Repeater {
-            model: row.modelData.keys || []
+            model: row.modelData.tapHold ? [] : row.modelData.keys || []
             delegate: Key { required property string modelData; name: modelData }
           }
         }

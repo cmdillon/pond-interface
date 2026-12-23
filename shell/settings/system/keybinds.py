@@ -182,10 +182,19 @@ HYPR_WORKSPACE_BINDS = {
 }
 WORKSPACE_DIGITS = set('123456789')
 HYPR_SECTION_ORDER = ['Applications', 'Shell', 'Overview', 'Zones', 'Windows', 'Workspaces', 'Media & Brightness', 'Capture', 'Session', 'Hyprland']
+GUIDE_BIND = 'Shell: Show System Shortcuts'
+
+
+def guide_gesture(raw):
+    """The guide handles the Ctrl sequence itself, outside Hyprland's bind list."""
+    if (any(b.get('description') == GUIDE_BIND for b in raw)
+            and any(b.get('non_consuming') and b.get('description') == 'pond-shortcut-guide: dismiss' for b in raw)):
+        return {'label': 'Show Application Shortcuts', 'keys': ['Ctrl', 'Ctrl'], 'tapHold': True}
 
 
 def _hypr_load():
     raw = json.loads(run('hyprctl', '-j', 'binds'))
+    gesture = guide_gesture(raw)
     binds = []
     seen = set()
     workspace_keys = {mods: {} for mods in HYPR_WORKSPACE_BINDS}
@@ -203,7 +212,11 @@ def _hypr_load():
         seen.add((mods, key))
 
         desc = str(b.get('description') or '').strip()
-        if desc and not desc.startswith('HL.Dispatcher('):
+        if desc == GUIDE_BIND and gesture:
+            section, label = desc.split(': ', 1)
+            binds.append({'id': len(raw), 'section': section, **gesture})
+            gesture = None
+        elif desc and not desc.startswith('HL.Dispatcher('):
             section, label = 'Hyprland', desc
         elif (mods, key) in HYPR_KNOWN_BINDS:
             section, label = HYPR_KNOWN_BINDS[(mods, key)]
